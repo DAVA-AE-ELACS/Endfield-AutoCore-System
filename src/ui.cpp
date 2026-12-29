@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.2 —— Win32 原生界面 / 托盘 / 交互实现
+ * 终末地集成工业辅助系统 BETA 3.0.0 —— Win32 原生界面 / 托盘 / 交互实现
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  *
@@ -15,6 +15,7 @@
 #include <objidl.h>
 #include <gdiplus.h>
 #include <shellapi.h>
+#include <dwmapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -59,37 +60,91 @@ RECT ContentRect(int x, int y, int w, int h)
     return r;
 }
 
-/* ---- 配色（Windows 11 Fluent 风格） ---- */
-const COLORREF kSidebarBack = RGB(243, 243, 243);
-const COLORREF kContentBack = RGB(249, 249, 249);
-const COLORREF kHoverBack = RGB(234, 234, 234);
-const COLORREF kPressBack = RGB(224, 224, 224);
-const COLORREF kSelectedBack = RGB(255, 255, 255);
-const COLORREF kSelectedFore = RGB(0, 95, 184);
-const COLORREF kTextMain = RGB(27, 27, 27);
-const COLORREF kTextSub = RGB(97, 97, 97);
-const COLORREF kDivider = RGB(237, 237, 237);
-const COLORREF kGreenBack = RGB(0, 95, 184);
-const COLORREF kGreenHover = RGB(26, 111, 192);
-const COLORREF kRedBack = RGB(196, 43, 28);
-const COLORREF kRedHover = RGB(166, 34, 22);
-const COLORREF kOrangeText = RGB(157, 93, 0);
-const COLORREF kGreenText = RGB(15, 123, 15);
-const COLORREF kCardBack = RGB(255, 255, 255);
-const COLORREF kWhite = RGB(255, 255, 255);
-const COLORREF kBorder = RGB(214, 214, 214);
-const COLORREF kCardBorder = RGB(229, 229, 229);
-const COLORREF kLogBg = RGB(250, 250, 250);
-const COLORREF kBlueBtn = RGB(0, 95, 184);
-const COLORREF kAccentHover = RGB(26, 111, 192);
-const COLORREF kAccentPress = RGB(0, 78, 153);
-const COLORREF kSmallHover = RGB(246, 246, 246);
-const COLORREF kSmallPress = RGB(232, 232, 232);
-const COLORREF kAccentLight = RGB(235, 243, 252);
-const COLORREF kAccentBorder = RGB(213, 229, 246);
-const COLORREF kToggleOff = RGB(240, 240, 240);
-const COLORREF kToggleBorder = RGB(138, 138, 138);
-const COLORREF kToggleKnob = RGB(90, 90, 90);
+/* ---- 配色（Windows 11 26H2 Fluent 风格，支持浅色 / 深色主题动态切换） ---- */
+COLORREF kSidebarBack = RGB(243, 243, 243);
+COLORREF kContentBack = RGB(249, 249, 249);
+COLORREF kHoverBack = RGB(234, 234, 234);
+COLORREF kPressBack = RGB(224, 224, 224);
+COLORREF kSelectedBack = RGB(255, 255, 255);
+COLORREF kSelectedFore = RGB(0, 95, 184);
+COLORREF kTextMain = RGB(27, 27, 27);
+COLORREF kTextSub = RGB(97, 97, 97);
+COLORREF kDivider = RGB(237, 237, 237);
+COLORREF kGreenBack = RGB(0, 95, 184);
+COLORREF kGreenHover = RGB(26, 111, 192);
+COLORREF kRedBack = RGB(196, 43, 28);
+COLORREF kRedHover = RGB(166, 34, 22);
+COLORREF kOrangeText = RGB(157, 93, 0);
+COLORREF kGreenText = RGB(15, 123, 15);
+COLORREF kCardBack = RGB(255, 255, 255);
+COLORREF kWhite = RGB(255, 255, 255);
+COLORREF kBorder = RGB(214, 214, 214);
+COLORREF kCardBorder = RGB(229, 229, 229);
+COLORREF kLogBg = RGB(250, 250, 250);
+COLORREF kBlueBtn = RGB(0, 95, 184);
+COLORREF kAccentHover = RGB(26, 111, 192);
+COLORREF kAccentPress = RGB(0, 78, 153);
+COLORREF kSmallHover = RGB(246, 246, 246);
+COLORREF kSmallPress = RGB(232, 232, 232);
+COLORREF kAccentLight = RGB(235, 243, 252);
+COLORREF kAccentBorder = RGB(213, 229, 246);
+COLORREF kToggleOff = RGB(240, 240, 240);
+COLORREF kToggleBorder = RGB(138, 138, 138);
+COLORREF kToggleKnob = RGB(90, 90, 90);
+bool g_darkMode = false;
+
+inline COLORREF Mix(COLORREF light, COLORREF dark) { return g_darkMode ? dark : light; }
+
+void ApplyWin11Chrome(HWND hwnd, bool dark)
+{
+    if (!hwnd || !IsWindow(hwnd)) return;
+    BOOL d = dark ? TRUE : FALSE;
+    /* DWMWA_USE_IMMERSIVE_DARK_MODE = 20；Win11 圆角 = 33；标题栏颜色 = 35 / 文字颜色 = 36 */
+    DwmSetWindowAttribute(hwnd, 20, &d, sizeof(d));
+    int corner = 2; /* DWMWCP_ROUND —— Win11 26H2 Fluent 圆角窗口 */
+    DwmSetWindowAttribute(hwnd, 33, &corner, sizeof(corner));
+    COLORREF cap = dark ? RGB(32, 32, 32) : RGB(243, 243, 243);
+    COLORREF capText = dark ? RGB(255, 255, 255) : RGB(27, 27, 27);
+    DwmSetWindowAttribute(hwnd, 35, &cap, sizeof(cap));
+    DwmSetWindowAttribute(hwnd, 36, &capText, sizeof(capText));
+    int backdrop = 2; /* DWMSBT_MAINWINDOW (Mica) */
+    DwmSetWindowAttribute(hwnd, 38, &backdrop, sizeof(backdrop));
+}
+
+void ApplyUiTheme(bool dark)
+{
+    g_darkMode = dark;
+    if (!dark) {
+        kSidebarBack = RGB(243, 243, 243); kContentBack = RGB(249, 249, 249);
+        kHoverBack = RGB(234, 234, 234); kPressBack = RGB(224, 224, 224);
+        kSelectedBack = RGB(255, 255, 255); kSelectedFore = RGB(0, 95, 184);
+        kTextMain = RGB(27, 27, 27); kTextSub = RGB(97, 97, 97); kDivider = RGB(237, 237, 237);
+        kGreenBack = RGB(0, 95, 184); kGreenHover = RGB(26, 111, 192);
+        kRedBack = RGB(196, 43, 28); kRedHover = RGB(166, 34, 22);
+        kOrangeText = RGB(157, 93, 0); kGreenText = RGB(15, 123, 15);
+        kCardBack = RGB(255, 255, 255); kWhite = RGB(255, 255, 255);
+        kBorder = RGB(214, 214, 214); kCardBorder = RGB(229, 229, 229); kLogBg = RGB(250, 250, 250);
+        kBlueBtn = RGB(0, 95, 184); kAccentHover = RGB(26, 111, 192); kAccentPress = RGB(0, 78, 153);
+        kSmallHover = RGB(246, 246, 246); kSmallPress = RGB(232, 232, 232);
+        kAccentLight = RGB(235, 243, 252); kAccentBorder = RGB(213, 229, 246);
+        kToggleOff = RGB(240, 240, 240); kToggleBorder = RGB(138, 138, 138); kToggleKnob = RGB(90, 90, 90);
+    } else {
+        /* Win11 26H2 深色 Fluent：Mica 深灰底、分层卡片、柔和描边、浅蓝强调色 */
+        kSidebarBack = RGB(32, 32, 32); kContentBack = RGB(38, 38, 38);
+        kHoverBack = RGB(54, 54, 54); kPressBack = RGB(64, 64, 64);
+        kSelectedBack = RGB(45, 45, 45); kSelectedFore = RGB(96, 205, 255);
+        kTextMain = RGB(255, 255, 255); kTextSub = RGB(196, 196, 196); kDivider = RGB(58, 58, 58);
+        kGreenBack = RGB(0, 120, 212); kGreenHover = RGB(42, 141, 224);
+        kRedBack = RGB(196, 43, 28); kRedHover = RGB(220, 62, 46);
+        kOrangeText = RGB(252, 198, 88); kGreenText = RGB(108, 203, 95);
+        kCardBack = RGB(43, 43, 43); kWhite = RGB(255, 255, 255);
+        kBorder = RGB(74, 74, 74); kCardBorder = RGB(61, 61, 61); kLogBg = RGB(30, 30, 30);
+        kBlueBtn = RGB(0, 120, 212); kAccentHover = RGB(42, 141, 224); kAccentPress = RGB(0, 99, 177);
+        kSmallHover = RGB(52, 52, 52); kSmallPress = RGB(64, 64, 64);
+        kAccentLight = RGB(30, 58, 82); kAccentBorder = RGB(45, 90, 128);
+        kToggleOff = RGB(58, 58, 58); kToggleBorder = RGB(140, 140, 140); kToggleKnob = RGB(200, 200, 200);
+    }
+}
 
 /* ---- GDI+（只用于生成抗锯齿托盘 / 窗口图标） ---- */
 ULONG_PTR g_gdiplusToken = 0;
@@ -247,6 +302,7 @@ enum Id {
     ID_CHK_HOTKEYGAMEONLY,
     ID_CHK_MEMTRIM,
     ID_CHK_SOUND,
+    ID_CHK_DARKMODE,
     ID_SLIDER_VOLUME,
     ID_BTN_TESTSOUND,
     ID_BTN_RESET,
@@ -403,15 +459,15 @@ void DrawToggleC(HDC dc, const RECT& r, bool on, bool hover, bool enabled, GdiCa
 {
     COLORREF fill, border, knob;
     if (!enabled) {
-        fill = RGB(243, 243, 243);
-        border = RGB(200, 200, 200);
-        knob = RGB(170, 170, 170);
+        fill = Mix(RGB(243, 243, 243), RGB(58, 58, 58));
+        border = Mix(RGB(200, 200, 200), RGB(80, 80, 80));
+        knob = Mix(RGB(170, 170, 170), RGB(110, 110, 110));
     } else if (on) {
         fill = hover ? kAccentHover : kBlueBtn;
         border = fill;
         knob = kWhite;
     } else {
-        fill = hover ? RGB(246, 246, 246) : kToggleOff;
+        fill = hover ? Mix(RGB(246, 246, 246), RGB(52, 52, 52)) : kToggleOff;
         border = kToggleBorder;
         knob = kToggleKnob;
     }
@@ -428,13 +484,127 @@ void DrawToggleC(HDC dc, const RECT& r, bool on, bool hover, bool enabled, GdiCa
     SelectObject(dc, ob);
 }
 
+
+/* ---- 界面语言（简体中文 / 繁體中文 BETA / English BETA） ---- */
+enum class UiLang { ZhCN, ZhTW, En };
+UiLang g_lang = UiLang::ZhCN;
+void ApplyUiLanguage(const std::string& code)
+{
+    if (code == "zh-TW") g_lang = UiLang::ZhTW;
+    else if (code == "en-US") g_lang = UiLang::En;
+    else g_lang = UiLang::ZhCN;
+}
+
+std::wstring ToTraditional(const std::wstring& s)
+{
+    static std::map<wchar_t, wchar_t> m;
+    static bool init = false;
+    if (!init) {
+        init = true;
+        static const wchar_t* list =
+            L"设設关關于於动動业業辅輔统統启啟与與声聲测測试試复復认認开開发發选選择擇语語换換后後标標注註记記录錄览覽独獨级級别別筛篩仅僅错錯误誤时時显顯实實滚滾较較长長间間连連点點击擊钮鈕宽寬围圍让讓从從将將还還个個么麼这這过過进進门門问問页頁项項计計图圖签簽闭閉隐隱简簡繁繁體體输輸运運营營权權确確护護节節盘盤储儲仓倉库庫单單载載转轉观觀志誌鼠鍵热熱继繼续續暂暫树樹线線条條务務态態资資费費购購买買卖賣账帳号號码碼验驗证證锁鎖夹夾标题題按按播播量量级級别別目目录錄清空刷新打打开開配配打打开開板板";
+        for (const wchar_t* p = list; p[0] && p[1]; p += 2) m[p[0]] = p[1];
+    }
+    std::wstring out;
+    out.reserve(s.size());
+    for (wchar_t c : s) {
+        auto it = m.find(c);
+        out.push_back(it == m.end() ? c : it->second);
+    }
+    return out;
+}
+
+const std::map<std::wstring, std::wstring>& EnDict()
+{
+    static const std::map<std::wstring, std::wstring> d = {
+        {L"▾  功能", L"▾  Features"}, {L"▸  功能", L"▸  Features"},
+        {L"自动拾取", L"Auto Pickup"}, {L"设置", L"Settings"}, {L"关于", L"About"},
+        {L"在下方「自动拾取物品配置」中按分类勾选物品与综合探索动作，滚轮可上下滚动，勾选后立即生效。", L"Tick items and explore actions below; scroll with the mouse wheel. Changes take effect immediately."},
+        {L"状态", L"Status"}, {L"开始任务", L"Start"}, {L"停止任务", L"Stop"},
+        {L"快捷键", L"Hotkey"}, {L"全局快捷键（仅前台生效，可在设置里改）", L"Global hotkey (foreground only; change in Settings)"},
+        {L"拾取参数", L"Pickup timing"}, {L"拾取键", L"Pickup key"},
+        {L"默认 F：长按该键拾取；如果游戏内交互键改过键可在这里改", L"Default F. Long-press to pick up; change if you rebound it in game."},
+        {L"每轮长按 (毫秒)", L"Hold per round (ms)"}, {L"轮次间隔 (毫秒)", L"Interval (ms)"},
+        {L"轮次上限 (0=无限)", L"Round limit (0=unlimited)"},
+        {L"完成设定轮数后自动停止并提示；0 表示一直循环", L"Stop after the set number of rounds; 0 loops forever"},
+        {L"开始前先按一次 Esc（先从协议终端 / 档案界面返回大世界；在大世界内请勿勾选）", L"Press Esc once before starting (return to open world from terminal/archive; leave off in open world)"},
+        {L"修改后立即生效，并自动写入 AutoPickup.ini。循环为：长按拾取键 → 松开 → 等待间隔 → 再长按。", L"Changes apply immediately and are saved to AutoPickup.ini. Loop: hold key → release → interval → hold again."},
+        {L"自动拾取物品配置", L"Auto-pickup item config"}, {L"图标 + 勾选框，勾选后立即生效", L"Tick items to enable them immediately"},
+        {L"自动拾取（长按）", L"Auto pickup (hold)"}, {L"自动采集（OCR）", L"Auto gather (OCR)"},
+        {L"自动开启宝箱（OCR）", L"Auto open chests (OCR)"}, {L"自动跳过剧情（Esc）", L"Auto skip story (Esc)"},
+        {L"附加关键词", L"Extra keywords"}, {L"逗号分隔；留空则只按勾选内容匹配", L"Comma separated; empty means match ticked items only"},
+        {L"综合探索", L"Explore actions"}, {L"采集 / 打开 / 触碰 / 查看 / 收集（按画面文字匹配）", L"Gather / Open / Touch / View / Collect (match on-screen text)"},
+        {L"全选", L"All"}, {L"采集", L"Gather"}, {L"打开", L"Open"}, {L"触碰", L"Touch"}, {L"查看", L"View"}, {L"收集", L"Collect"},
+        {L"场景交互动作，请在下方「综合探索」勾选", L"Scene action: tick under Explore actions below"},
+        {L"该分类通过下方「综合探索」中的「打开 / 触碰 / 查看」生效。", L"This category is controlled by Open / Touch / View in Explore actions below."},
+        {L"使用提示", L"Tips"},
+        {L"识别方式：用 Windows 内置中文 OCR 读取画面前景文字，命中「已勾选物品名称 / 综合探索动作 / 附加关键词」任一才触发单点拾取键 10 下（每下 30ms）。\r\n「自动采集」「自动开启宝箱」分别自动加入关键词「采集」「打开」；只勾物品名称只匹配显示该名称的提示。不勾选任何物品 / 综合探索 / 模块时 OCR 不工作。\r\n物品名称与图标来自森空岛终末地 WIKI（自然资源、珍贵材料归入「采集」，采集材料归入「收集」）；「打开 / 触碰 / 查看」属于场景交互动作，在「综合探索」中勾选。\r\n只在前台为终末地窗口时截屏 / 发键，不读内存、不注入游戏；OCR 依赖系统「中文(简体)」语言组件。全屏独占若捕获失败请改用无边框窗口。",
+         L"Recognition: Windows built-in Chinese OCR reads on-screen text; a hit on any ticked item / explore action / extra keyword triggers 10 quick pickup-key taps (30 ms each).\r\nAuto gather / Auto open chests add the keywords Gather / Open. With no item or action ticked, OCR stays off.\r\nOnly captures and sends keys when Endfield is foreground; no memory reading, no injection. Fullscreen exclusive may fail; use borderless windowed."},
+        {L"常规设置会立即生效并写入 AutoPickup.ini（标注「下次启动生效」的除外）。", L"Settings apply immediately and are saved to AutoPickup.ini (except items marked next launch)."},
+        {L"启动与窗口", L"Startup & window"}, {L"运行与通知", L"Run & notifications"},
+        {L"开机自动启动（登录 Windows 后自动运行本程序）", L"Launch at Windows login"},
+        {L"启动程序后立即开始自动拾取", L"Start auto pickup when app launches"},
+        {L"启动时最小化到托盘，不弹出主界面（下次启动生效）", L"Start minimized to tray (next launch)"},
+        {L"关闭主窗口时直接退出软件（不隐藏到托盘）", L"Exit app when closing main window (do not hide to tray)"},
+        {L"运行期间阻止系统自动休眠 / 熄屏（挂机拾取时保持不休眠）", L"Prevent sleep / display off while running"},
+        {L"状态切换托盘气泡（游戏/全屏时不弹）", L"Tray balloon on state change (silent while game is fullscreen)"},
+        {L"仅在终末地或本程序位于前台时响应全局快捷键（其他窗口里按快捷键不会误触）", L"Global hotkey only when Endfield or this app is foreground"},
+        {L"空闲时自动回收内存（内存回退）", L"Trim memory while idle"},
+        {L"状态切换时播放提示音（开始 / 停止 / 暂停 / 恢复各不相同）", L"Play cues on state change (start / stop / pause / resume)"},
+        {L"提示音音量", L"Cue volume"}, {L"测试提示音", L"Test cue"},
+        {L"语言 / Language", L"Language / 语言"}, {L"更改语言", L"Interface language"},
+        {L"繁體中文 / English 为 BETA 测试项，切换后立即生效", L"繁體中文 / English are BETA; changes apply immediately"},
+        {L"深色模式（BETA）", L"Dark mode (BETA)"},
+        {L"深色模式：Win11 26H2 Fluent 风格，切换后立即生效", L"Dark mode: Win11 26H2 Fluent style, applies immediately"},
+        {L"运行状态", L"Runtime status"}, {L"刷新检测", L"Refresh"}, {L"自动拾取", L"Auto pickup"},
+        {L"游戏窗口", L"Game window"}, {L"窗口标题", L"Window title"}, {L"恢复默认设置", L"Restore defaults"},
+        {L"开发者选项", L"Developer options"},
+        {L"仅开发调试用 · 已内置在「设置」页（BETA 3.0.0 起无需连点版本号）", L"Debug only · Always available in Settings (since BETA 3.0.0)"},
+        {L"演练模式：只识别窗口，不发送任何按键", L"Dry run: detect window only, send no keys"},
+        {L"内存回收间隔(秒)", L"Trim interval (s)"}, {L"清空日志", L"Clear log"},
+        {L"命令行 --dry-run 强制演练；--no-hotkey 测试时不注册全局快捷键。", L"CLI: --dry-run forces dry run; --no-hotkey skips global hotkey."},
+        {L"演练模式：只识别窗口，不发送任何按键（切换时会先停止当前拾取）", L"Dry run: detect only, send no keys (stops current pickup when toggled)"},
+        {L"自动滚动到底部", L"Auto-scroll to bottom"}, {L"不设置", L"None"},
+        {L"终末地集成工业辅助系统", L"Endfield AutoCore System"}, {L"Endfield AutoCore System · ELACS", L"Endfield AutoCore System · ELACS"},
+        {L"作者", L"Author"}, {L"独立开发 / 维护 · 一个喜欢在塔卫二养鳄鱼的终末地玩家，顺手做的轻量桌面小工具。", L"Independently developed and maintained by a Endfield player who keeps crocodiles on Talos-II."},
+        {L"该软件为开源项目", L"Open source"}, {L"单文件 exe · 免安装", L"Single exe · portable"}, {L"C11 核心 + C++17 界面", L"C11 core + C++17 UI"},
+        {L"打开配置文件", L"Open config"}, {L"打开日志文件", L"Open log file"}, {L"打开日志目录", L"Open log folder"}, {L"打开日志", L"Open log"}, {L"清空日志", L"Clear log"},
+        {L"「打开日志」会在独立窗口中查看实时运行日志（级别筛选、自动滚动、打开日志文件 / 目录、清空日志）；关闭日志窗口不会退出程序，也不影响自动拾取。\r\n日志文件：", L"Open log shows live logs in a separate window (level filter, auto-scroll, open file/folder, clear). Closing the log window does not exit the app or stop pickup.\r\nLog file: "},
+        {L"运行日志", L"Run log"}, {L"级别", L"Level"}, {L"立即刷新", L"Refresh"},
+        {L"全部级别", L"All levels"}, {L"仅警告与错误", L"Warnings & errors"}, {L"仅错误", L"Errors only"},
+        {L"（暂无符合条件的日志）", L"(No matching log entries)"},
+        {L"版本：", L"Version: "}, {L"界面语言：", L"Language: "},
+    };
+    return d;
+}
+
+std::wstring TrText(const std::wstring& s)
+{
+    if (g_lang == UiLang::ZhCN) return s;
+    if (g_lang == UiLang::ZhTW) return ToTraditional(s);
+    const auto& d = EnDict();
+    auto it = d.find(s);
+    if (it != d.end()) return it->second;
+    if (s.rfind(L"版本：", 0) == 0) return L"Version: " + s.substr(3);
+    if (s == L"简体中文") return L"简体中文 (Simplified Chinese)";
+    if (s == L"繁體中文") return L"繁體中文 (Traditional Chinese)";
+    if (s == L"English") return L"English";
+    if (s == L"自动采集") return L"Auto gather";
+    if (s == L"自动开启探索宝箱") return L"Auto open chests";
+    if (s == L"自动跳过剧情") return L"Auto skip story";
+    if (s == L"已停止") return L"Stopped";
+    if (s == L"最终地集成工业辅助系统 BETA 3.0.0") return L"Endfield AutoCore System BETA 3.0.0";
+    return s;
+}
+
 void DrawTextC(HDC dc, const std::wstring& text, RECT r, COLORREF color, HFONT font, UINT flags)
 {
     if (!font || text.empty()) return;
+    std::wstring shown = TrText(text);
     HGDIOBJ oldF = SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, color);
-    DrawTextW(dc, text.c_str(), (int)text.size(), &r, flags | DT_NOPREFIX);
+    DrawTextW(dc, shown.c_str(), (int)shown.size(), &r, flags | DT_NOPREFIX);
     SelectObject(dc, oldF);
 }
 
@@ -442,10 +612,11 @@ SIZE MeasureTextC(HFONT font, const std::wstring& text)
 {
     SIZE sz = {0, 0};
     if (!font || text.empty()) return sz;
+    std::wstring shown = TrText(text);
     HDC dc = GetDC(nullptr);
     HGDIOBJ oldF = SelectObject(dc, font);
     RECT r = {0, 0, 0, 0};
-    DrawTextW(dc, text.c_str(), (int)text.size(), &r, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+    DrawTextW(dc, shown.c_str(), (int)shown.size(), &r, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
     sz.cx = r.right - r.left;
     sz.cy = r.bottom - r.top;
     SelectObject(dc, oldF);
@@ -519,7 +690,7 @@ void DrawCheckLocal(HDC dc, int x, int y, const wchar_t* text, bool checked, boo
 {
     RECT box = MkRect(x, y + 3, 16, 16);
     COLORREF fill = checked ? kBlueBtn : kWhite;
-    COLORREF border = checked ? kBlueBtn : (hover ? kSelectedFore : RGB(148, 163, 184));
+    COLORREF border = checked ? kBlueBtn : (hover ? kSelectedFore : Mix(RGB(148, 163, 184), RGB(124, 134, 148)));
     FillRoundBorderC(dc, box, S(3), fill, border, 1, g);
     if (checked) {
         HPEN pen = CreatePen(PS_SOLID, (std::max)(1, S(2)), kWhite);
@@ -541,10 +712,10 @@ void DrawCheckLocal(HDC dc, int x, int y, const wchar_t* text, bool checked, boo
 
 void DrawSmallBtnLocal(HDC dc, const RECT& r, const std::wstring& text, bool hover, bool pressed, GdiCache& g)
 {
-    COLORREF bg = RGB(253, 253, 253);
-    if (pressed) bg = RGB(234, 234, 234);
-    else if (hover) bg = RGB(246, 246, 246);
-    FillRoundBorderC(dc, r, S(5), bg, RGB(214, 214, 214), 1, g);
+    COLORREF bg = Mix(RGB(253, 253, 253), RGB(43, 43, 43));
+    if (pressed) bg = Mix(RGB(234, 234, 234), RGB(54, 54, 54));
+    else if (hover) bg = Mix(RGB(246, 246, 246), RGB(52, 52, 52));
+    FillRoundBorderC(dc, r, S(5), bg, Mix(RGB(214, 214, 214), RGB(74, 74, 74)), 1, g);
     DrawTextC(dc, text, r, kTextMain, g.fonts[FT_BTN], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
@@ -606,7 +777,7 @@ LogWindow::LogWindow(TrayApp* owner, HINSTANCE hInst, HWND ownerHwnd)
     wc.hInstance = hInst_;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = nullptr;
-    wc.lpszClassName = L"AutoPickupBeta282Log";
+    wc.lpszClassName = L"AutoPickupBeta300Log";
     RegisterClassExW(&wc);
     EnsureCreated();
 }
@@ -639,8 +810,9 @@ void LogWindow::EnsureCreated()
     if (x < wa.left) x = wa.left;
     if (y < wa.top) y = wa.top;
     /* 独立顶层窗口（不设 owner）：主窗口最小化到托盘时日志窗口仍可单独显示 / 关闭 */
-    hwnd_ = CreateWindowExW(0, L"AutoPickupBeta282Log", L"运行日志 — 终末地集成工业辅助系统 BETA 2.8.2", WS_OVERLAPPEDWINDOW, x, y, w,
+    hwnd_ = CreateWindowExW(0, L"AutoPickupBeta300Log", L"运行日志 — 终末地集成工业辅助系统 BETA 3.0.0", WS_OVERLAPPEDWINDOW, x, y, w,
                             h, nullptr, nullptr, hInst_, this);
+    if (hwnd_) ApplyWin11Chrome(hwnd_, g_darkMode);
     if (hwnd_ && !icon_) {
         HICON ico = (HICON)LoadImageW(hInst_, MAKEINTRESOURCEW(1), IMAGE_ICON, S(32), S(32), LR_DEFAULTCOLOR);
         if (ico) {
@@ -1209,6 +1381,8 @@ MainWindow::MainWindow(TrayApp* owner, AutoPickupController* ctrl, HINSTANCE hIn
     UiInitDpi();
     cfg_ = ctrl_->CurrentConfig();
     pendingVolume_ = cfg_.soundVolume;
+    ApplyUiTheme(cfg_.theme == "dark");
+    ApplyUiLanguage(cfg_.language);
 
     WNDCLASSEXW wc;
     ZeroMemory(&wc, sizeof(wc));
@@ -1218,11 +1392,11 @@ MainWindow::MainWindow(TrayApp* owner, AutoPickupController* ctrl, HINSTANCE hIn
     wc.hInstance = hInst_;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = nullptr;
-    wc.lpszClassName = L"AutoPickupBeta282Main";
+    wc.lpszClassName = L"AutoPickupBeta300Main";
     RegisterClassExW(&wc);
     wc.hInstance = hInst_;
 
-    RECT wr = {0, 0, S(960), S(900)};
+    RECT wr = {0, 0, S(960), S(940)};
     DWORD style = WS_OVERLAPPEDWINDOW;
     AdjustWindowRectEx(&wr, style, FALSE, 0);
     int w = wr.right - wr.left;
@@ -1236,9 +1410,10 @@ MainWindow::MainWindow(TrayApp* owner, AutoPickupController* ctrl, HINSTANCE hIn
     if (x < wa.left) x = wa.left;
     if (y < wa.top) y = wa.top;
 
-    hwnd_ = CreateWindowExW(0, L"AutoPickupBeta282Main", L"终末地集成工业辅助系统 BETA 2.8.2", style, x, y, w, h, nullptr, nullptr,
+    hwnd_ = CreateWindowExW(0, L"AutoPickupBeta300Main", L"终末地集成工业辅助系统 BETA 3.0.0", style, x, y, w, h, nullptr, nullptr,
                             hInst_, this);
     if (hwnd_) {
+        ApplyWin11Chrome(hwnd_, g_darkMode);
         HICON ico = (HICON)LoadImageW(hInst_, MAKEINTRESOURCEW(1), IMAGE_ICON, S(48), S(48), LR_DEFAULTCOLOR);
         if (!ico) ico = CreateLetterIconGdiplus(kBlueBtn, L'E', 32, 16.0f);
         if (ico) {
@@ -1415,7 +1590,7 @@ LRESULT MainWindow::OnMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_GETMINMAXINFO: {
         MINMAXINFO* mmi = (MINMAXINFO*)lp;
-        RECT r = {0, 0, S(920), S(800)};
+        RECT r = {0, 0, S(920), S(860)};
         AdjustWindowRectEx(&r, WS_OVERLAPPEDWINDOW, FALSE, 0);
         mmi->ptMinTrackSize.x = r.right - r.left;
         mmi->ptMinTrackSize.y = r.bottom - r.top;
@@ -1578,6 +1753,13 @@ void MainWindow::SyncConfig(const Config& cfg)
     startupEnabled_ = Startup::IsEnabled();
     if (!draggingVolume_) pendingVolume_ = cfg_.soundVolume;
     if (!cfg_.loadedFrom.empty()) cfg_.loadedFrom = cfg.loadedFrom;
+    ApplyUiTheme(cfg_.theme == "dark");
+    ApplyUiLanguage(cfg_.language);
+    ApplyWin11Chrome(hwnd_, g_darkMode);
+    if (logWin_ && logWin_->Hwnd()) {
+        ApplyWin11Chrome(logWin_->Hwnd(), g_darkMode);
+        InvalidateRect(logWin_->Hwnd(), nullptr, TRUE);
+    }
     UpdateChildEdits();
     UpdateChildVisibility();
     LayoutChildren();
@@ -1595,7 +1777,8 @@ static bool ConfigUiEqual(const Config& a, const Config& b)
            a.autoSkipStory == b.autoSkipStory && a.ocrKeywords == b.ocrKeywords && a.itemMask == b.itemMask &&
            a.exploreGather == b.exploreGather && a.exploreOpen == b.exploreOpen && a.exploreTouch == b.exploreTouch &&
            a.exploreView == b.exploreView && a.exploreCollect == b.exploreCollect &&
-           a.pressCount == b.pressCount && a.devMode == b.devMode && a.dryRun == b.dryRun;
+           a.pressCount == b.pressCount && a.devMode == b.devMode && a.dryRun == b.dryRun &&
+           a.theme == b.theme && a.language == b.language;
 }
 
 void MainWindow::SyncSettings(const Config& cfg, bool startupEnabled)
@@ -1604,6 +1787,14 @@ void MainWindow::SyncSettings(const Config& cfg, bool startupEnabled)
     cfg_ = cfg;
     startupEnabled_ = startupEnabled;
     if (!draggingVolume_) pendingVolume_ = cfg_.soundVolume;
+    ApplyUiTheme(cfg_.theme == "dark");
+    ApplyUiLanguage(cfg_.language);
+    ApplyWin11Chrome(hwnd_, g_darkMode);
+    if (logWin_ && logWin_->Hwnd()) {
+        ApplyWin11Chrome(logWin_->Hwnd(), g_darkMode);
+        RedrawWindow(logWin_->Hwnd(), nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_ERASE | RDW_FRAME);
+    }
+    RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_ERASE | RDW_FRAME);
     UpdateChildEdits();
     UpdateChildVisibility();
     LayoutChildren();
@@ -1665,7 +1856,7 @@ void MainWindow::UpdateChildVisibility()
     if (hEditInterval_) ShowWindow(hEditInterval_, page_ == Page::Pickup ? SW_SHOW : SW_HIDE);
     if (hEditMaxRounds_) ShowWindow(hEditMaxRounds_, page_ == Page::Pickup ? SW_SHOW : SW_HIDE);
     if (hEditKeywords_) ShowWindow(hEditKeywords_, page_ == Page::Pickup ? SW_SHOW : SW_HIDE);
-    bool trimVisible = (page_ == Page::Settings && cfg_.devMode);
+    bool trimVisible = (page_ == Page::Settings);
     if (hEditTrim_) ShowWindow(hEditTrim_, trimVisible ? SW_SHOW : SW_HIDE);
 }
 
@@ -1698,7 +1889,7 @@ void MainWindow::LayoutChildren()
     placeNumeric(hEditHold_, bHold);
     placeNumeric(hEditInterval_, bInterval);
     placeNumeric(hEditMaxRounds_, bMax);
-    placeNumeric(hEditTrim_, ContentRect(522, 756, 64, 30));
+    placeNumeric(hEditTrim_, ContentRect(522, 788, 64, 30));
     RECT bKw = shiftY(ContentRect(160, geo.kwY, 280, 30));
     if (hEditKeywords_) {
         moveIfChanged(hEditKeywords_, bKw.left + S(6), bKw.top + S(4), (bKw.right - bKw.left) - S(12), (bKw.bottom - bKw.top) - S(8));
@@ -1932,7 +2123,7 @@ void MainWindow::DrawSidebar(HDC dc)
             int chkId = NavCheckId(it.id);
             bool chkHot = (hoverId_ == chkId || hoverId_ == it.id);
             FillRoundBorderC(dc, box, S(3), it.checked ? kBlueBtn : kWhite,
-                             it.checked ? kBlueBtn : (chkHot ? kSelectedFore : RGB(148, 163, 184)), 1, gdi_);
+                             it.checked ? kBlueBtn : (chkHot ? kSelectedFore : Mix(RGB(148, 163, 184), RGB(124, 134, 148))), 1, gdi_);
             if (it.checked) {
                 HPEN pen = CreatePen(PS_SOLID, (std::max)(1, S(2)), kWhite);
                 HGDIOBJ oldP = SelectObject(dc, pen);
@@ -1953,10 +2144,10 @@ void MainWindow::DrawSidebar(HDC dc)
 
     if (showBar) {
         RECT trc = NavTrackRect();
-        FillRoundC(dc, trc, S(3), RGB(232, 232, 232), gdi_);
+        FillRoundC(dc, trc, S(3), Mix(RGB(232, 232, 232), RGB(58, 58, 58)), gdi_);
         RECT th = NavThumbRect();
         bool hot = (hoverId_ == ID_NAV_SCROLLBAR || navScrollDragging_);
-        FillRoundC(dc, th, S(3), hot ? RGB(150, 150, 150) : RGB(190, 190, 190), gdi_);
+        FillRoundC(dc, th, S(3), hot ? Mix(RGB(150, 150, 150), RGB(120, 120, 120)) : Mix(RGB(190, 190, 190), RGB(90, 90, 90)), gdi_);
     }
 
     RECT footerRect = {S(18), ch_ - S(34), S(kSidebarW) - S(10), ch_ - S(12)};
@@ -1979,7 +2170,7 @@ bool MainWindow::DrawCheckbox(HDC dc, int x, int y, const wchar_t* text, bool ch
     RECT box = ContentRect(x, y + 3, 16, 16);
     bool hover = (hoverId_ == id);
     COLORREF fill = checked ? kBlueBtn : kWhite;
-    COLORREF border = checked ? kBlueBtn : (hover ? kSelectedFore : RGB(148, 163, 184));
+    COLORREF border = checked ? kBlueBtn : (hover ? kSelectedFore : Mix(RGB(148, 163, 184), RGB(124, 134, 148)));
     FillRoundBorderC(dc, box, S(3), fill, border, 1, gdi_);
     if (checked) {
         HPEN pen = CreatePen(PS_SOLID, (std::max)(1, S(2)), kWhite);
@@ -2002,10 +2193,10 @@ bool MainWindow::DrawCheckbox(HDC dc, int x, int y, const wchar_t* text, bool ch
 
 void MainWindow::DrawSmallButton(HDC dc, const RECT& r, const std::wstring& text, int id)
 {
-    COLORREF bg = RGB(253, 253, 253);
-    if (pressedId_ == id) bg = RGB(234, 234, 234);
-    else if (hoverId_ == id) bg = RGB(246, 246, 246);
-    FillRoundBorderC(dc, r, S(5), bg, RGB(214, 214, 214), 1, gdi_);
+    COLORREF bg = Mix(RGB(253, 253, 253), RGB(43, 43, 43));
+    if (pressedId_ == id) bg = Mix(RGB(234, 234, 234), RGB(54, 54, 54));
+    else if (hoverId_ == id) bg = Mix(RGB(246, 246, 246), RGB(52, 52, 52));
+    FillRoundBorderC(dc, r, S(5), bg, Mix(RGB(214, 214, 214), RGB(74, 74, 74)), 1, gdi_);
     DrawTextC(dc, text, r, kTextMain, gdi_.fonts[FT_BTN], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
@@ -2021,8 +2212,8 @@ void MainWindow::DrawPrimaryButton(HDC dc, const RECT& r, const std::wstring& te
 
 void MainWindow::DrawCombo(HDC dc, const RECT& r, const std::wstring& text, int id)
 {
-    COLORREF bg = (hoverId_ == id || pressedId_ == id) ? RGB(240, 240, 240) : kWhite;
-    COLORREF border = (hoverId_ == id || pressedId_ == id) ? RGB(190, 190, 190) : RGB(214, 214, 214);
+    COLORREF bg = (hoverId_ == id || pressedId_ == id) ? Mix(RGB(240, 240, 240), RGB(62, 62, 62)) : kWhite;
+    COLORREF border = (hoverId_ == id || pressedId_ == id) ? Mix(RGB(190, 190, 190), RGB(90, 90, 90)) : Mix(RGB(214, 214, 214), RGB(74, 74, 74));
     FillRoundBorderC(dc, r, S(5), bg, border, 1, gdi_);
     RECT tr = r;
     tr.left += S(9);
@@ -2040,7 +2231,7 @@ void MainWindow::DrawNumericBorder(HDC dc, const RECT& r, int id, int which)
     bool focused = false;
     HWND h = which == 0 ? hEditHold_ : (which == 1 ? hEditInterval_ : (which == 2 ? hEditTrim_ : hEditMaxRounds_));
     if (h && GetFocus() == h) focused = true;
-    FillRoundBorderC(dc, r, S(5), kWhite, focused ? kSelectedFore : RGB(214, 214, 214), 1, gdi_);
+    FillRoundBorderC(dc, r, S(5), kWhite, focused ? kSelectedFore : Mix(RGB(214, 214, 214), RGB(74, 74, 74)), 1, gdi_);
     int spinW = S(18);
     int divX = r.right - spinW;
     HPEN pen = CreatePen(PS_SOLID, 1, kDivider);
@@ -2148,8 +2339,8 @@ void MainWindow::DrawResIcon(HDC dc, int resId, int x, int y, int size)
 void MainWindow::DrawActionTile(HDC dc, const RECT& r, int iconRes, const std::wstring& label, bool checked, int id, bool bold)
 {
     bool hover = (hoverId_ == id);
-    COLORREF fill = checked ? RGB(238, 245, 255) : (hover ? RGB(248, 250, 253) : kWhite);
-    COLORREF border = checked ? RGB(170, 202, 242) : (hover ? RGB(190, 190, 190) : RGB(222, 226, 232));
+    COLORREF fill = checked ? Mix(RGB(238, 245, 255), RGB(24, 56, 84)) : (hover ? Mix(RGB(248, 250, 253), RGB(42, 46, 52)) : kWhite);
+    COLORREF border = checked ? Mix(RGB(170, 202, 242), RGB(58, 110, 160)) : (hover ? Mix(RGB(190, 190, 190), RGB(90, 90, 90)) : Mix(RGB(222, 226, 232), RGB(72, 76, 84)));
     FillRoundBorderC(dc, r, S(6), fill, border, 1, gdi_);
     int h = r.bottom - r.top;
     int iconSz = S((std::min)(30, (h - 8)));
@@ -2157,7 +2348,7 @@ void MainWindow::DrawActionTile(HDC dc, const RECT& r, int iconRes, const std::w
     int iy = r.top + (h - iconSz) / 2;
     DrawResIcon(dc, iconRes, ix, iy, iconSz);
     RECT box = {r.right - S(26), r.top + (h - S(16)) / 2, r.right - S(10), r.top + (h + S(16)) / 2};
-    FillRoundBorderC(dc, box, S(3), checked ? kBlueBtn : kWhite, checked ? kBlueBtn : (hover ? kSelectedFore : RGB(148, 163, 184)), 1, gdi_);
+    FillRoundBorderC(dc, box, S(3), checked ? kBlueBtn : kWhite, checked ? kBlueBtn : (hover ? kSelectedFore : Mix(RGB(148, 163, 184), RGB(124, 134, 148))), 1, gdi_);
     if (checked) {
         HPEN pen = CreatePen(PS_SOLID, (std::max)(1, S(2)), kWhite);
         HGDIOBJ oldP = SelectObject(dc, pen);
@@ -2188,7 +2379,7 @@ void MainWindow::DrawPickupPage(HDC dc)
     auto drawBox = [&](int x, int y, int sz, bool checked, bool hot) {
         RECT box = CR(x, y, sz, sz);
         FillRoundBorderC(dc, box, S(3), checked ? kBlueBtn : kWhite,
-                         checked ? kBlueBtn : (hot ? kSelectedFore : RGB(148, 163, 184)), 1, gdi_);
+                         checked ? kBlueBtn : (hot ? kSelectedFore : Mix(RGB(148, 163, 184), RGB(124, 134, 148))), 1, gdi_);
         if (!checked) return;
         HPEN pen = CreatePen(PS_SOLID, (std::max)(1, S(2)), kWhite);
         HGDIOBJ oldP = SelectObject(dc, pen);
@@ -2261,7 +2452,7 @@ void MainWindow::DrawPickupPage(HDC dc)
     {
         RECT row = CR(40, 430, 616, 34);
         bool hot = (hoverId_ == ID_CHK_ESC);
-        if (hot) FillRoundC(dc, row, S(5), RGB(246, 246, 246), gdi_);
+        if (hot) FillRoundC(dc, row, S(5), Mix(RGB(246, 246, 246), RGB(52, 52, 52)), gdi_);
         DrawTextC(dc, kTextEscBefore, CR(48, 430, 552, 34), kTextMain, gdi_.fonts[FT_BODY],
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         DrawToggleC(dc, CR(612, 437, 40, 20), cfg_.escBeforeStart, hot, true, gdi_);
@@ -2283,7 +2474,7 @@ void MainWindow::DrawPickupPage(HDC dc)
     DrawTextC(dc, L"附加关键词", CR(48, geo.kwY, 100, 30), kTextMain, gdi_.fonts[FT_BODY], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     {
         bool focused = hEditKeywords_ && GetFocus() == hEditKeywords_;
-        FillRoundBorderC(dc, CR(160, geo.kwY, 280, 30), S(5), kWhite, focused ? kSelectedFore : RGB(214, 214, 214), 1, gdi_);
+        FillRoundBorderC(dc, CR(160, geo.kwY, 280, 30), S(5), kWhite, focused ? kSelectedFore : Mix(RGB(214, 214, 214), RGB(74, 74, 74)), 1, gdi_);
     }
     DrawTextC(dc, L"逗号分隔；留空则只按勾选内容匹配", CR(448, geo.kwY, 212, 30), kTextSub, gdi_.fonts[FT_USUB],
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -2306,7 +2497,7 @@ void MainWindow::DrawPickupPage(HDC dc)
             int idAll = ID_GROUPALL_BASE + c;
             bool hot = (hoverId_ == idToggle || hoverId_ == idAll);
             RECT hr = CR(40, hy, 616, 30);
-            FillRoundC(dc, hr, S(5), hot ? RGB(235, 241, 250) : RGB(244, 246, 250), gdi_);
+            FillRoundC(dc, hr, S(5), hot ? Mix(RGB(235, 241, 250), RGB(34, 64, 96)) : Mix(RGB(244, 246, 250), RGB(46, 48, 54)), gdi_);
             DrawTextC(dc, itemGroupOpen_[c] ? L"▾" : L"▸", CR(48, hy, 20, 30), kTextSub, gdi_.fonts[FT_BODY],
                       DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             std::wstring title = std::wstring(kCatNames[c]) + L"（" + std::to_wstring(geo.groupCount[c]) + L"）";
@@ -2350,7 +2541,7 @@ void MainWindow::DrawPickupPage(HDC dc)
     {
         bool hot = (hoverId_ == ID_EXPLORE_HEADER);
         RECT hr = CR(40, geo.exploreY + 6, 616, 36);
-        if (hot) FillRoundC(dc, hr, S(5), RGB(238, 243, 250), gdi_);
+        if (hot) FillRoundC(dc, hr, S(5), Mix(RGB(238, 243, 250), RGB(34, 64, 96)), gdi_);
         DrawTextC(dc, exploreExpanded_ ? L"▾" : L"▸", CR(48, geo.exploreY + 6, 20, 36), kTextSub, gdi_.fonts[FT_BODY],
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         DrawTextC(dc, L"综合探索", CR(74, geo.exploreY + 6, 180, 36), kTextMain, gdi_.fonts[FT_SECTION],
@@ -2390,7 +2581,7 @@ void MainWindow::DrawSettingsPage(HDC dc)
     auto toggleRow = [&](int cardX, int cardW, int y, const wchar_t* text, bool on, int id) {
         RECT row = ContentRect(cardX + 8, y, cardW - 16, 32);
         bool hot = (hoverId_ == id);
-        if (hot) FillRoundC(dc, row, S(5), RGB(245, 245, 245), gdi_);
+        if (hot) FillRoundC(dc, row, S(5), Mix(RGB(245, 245, 245), RGB(50, 50, 50)), gdi_);
         DrawTextC(dc, text, ContentRect(cardX + 16, y, cardW - 16 - 16 - 54, 32), kTextMain, gdi_.fonts[FT_BODY],
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         DrawToggleC(dc, ContentRect(cardX + cardW - 16 - 40, y + 6, 40, 20), on, hot, true, gdi_);
@@ -2422,7 +2613,7 @@ void MainWindow::DrawSettingsPage(HDC dc)
     if (vol < 0) vol = 0;
     if (vol > 100) vol = 100;
     RECT rail = {x0, cy - S(2), x1, cy + S(2)};
-    FillRoundC(dc, rail, S(2), RGB(216, 216, 216), gdi_);
+    FillRoundC(dc, rail, S(2), Mix(RGB(216, 216, 216), RGB(78, 78, 78)), gdi_);
     int tx = x0 + MulDiv(x1 - x0, vol, 100);
     RECT filled = {x0, cy - S(2), tx, cy + S(2)};
     if (tx > x0) FillRoundC(dc, filled, S(2), kBlueBtn, gdi_);
@@ -2438,40 +2629,54 @@ void MainWindow::DrawSettingsPage(HDC dc)
     DrawTextC(dc, Format(L"%d%%", vol), ContentRect(348, 460, 48, 30), kTextSub, gdi_.fonts[FT_BODY], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     DrawSmallButton(dc, ContentRect(402, 460, 104, 30), L"测试提示音", ID_BTN_TESTSOUND);
 
-    /* ---- 底部左卡：语言（BETA） ---- */
-    DrawCardC(dc, ContentRect(28, 512, 300, 152), gdi_);
-    DrawTextC(dc, L"语言 / Language", ContentRect(44, 520, 118, 22), kTextMain, gdi_.fonts[FT_BODYB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    /* ---- 底部左卡：语言（BETA）与深色模式（BETA） ---- */
+    DrawCardC(dc, ContentRect(28, 512, 320, 188), gdi_);
+    DrawTextC(dc, L"语言 / Language", ContentRect(44, 519, 128, 22), kTextMain, gdi_.fonts[FT_BODYB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     {
-        RECT badge = ContentRect(160, 523, 44, 18);
+        RECT badge = ContentRect(174, 521, 44, 18);
         FillRoundBorderC(dc, badge, S(9), kAccentLight, kAccentBorder, 1, gdi_);
         DrawTextC(dc, L"BETA", badge, kSelectedFore, gdi_.fonts[FT_SUB85], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
-    DrawTextC(dc, L"更改语言", ContentRect(44, 552, 120, 22), kTextSub, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    DrawCombo(dc, ContentRect(44, 580, 152, 30), L"简体中文", ID_COMBO_LANGUAGE);
-    DrawTextC(dc, L"English 为 BETA 测试项，暂未开放（灰显）", ContentRect(44, 618, 272, 18), kTextSub, gdi_.fonts[FT_USUB],
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    DrawTextC(dc, L"切换后立即生效，英文界面将在后续版本提供", ContentRect(44, 636, 272, 18), kTextSub, gdi_.fonts[FT_USUB],
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextC(dc, L"更改语言", ContentRect(44, 547, 160, 20), kTextSub, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    std::wstring langLabel = L"简体中文";
+    if (cfg_.language == "zh-TW") langLabel = L"繁體中文";
+    else if (cfg_.language == "en-US") langLabel = L"English";
+    DrawCombo(dc, ContentRect(44, 572, 180, 30), langLabel, ID_COMBO_LANGUAGE);
+    DrawTextC(dc, L"繁體中文 / English 为 BETA 测试项，切换后立即生效", ContentRect(44, 606, 292, 18), kTextSub, gdi_.fonts[FT_USUB],
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    {
+        RECT row = ContentRect(36, 630, 304, 32);
+        bool hot = (hoverId_ == ID_CHK_DARKMODE);
+        if (hot) FillRoundC(dc, row, S(5), Mix(RGB(245, 245, 245), RGB(50, 50, 50)), gdi_);
+        DrawTextC(dc, L"深色模式（BETA）", ContentRect(44, 630, 200, 32), kTextMain, gdi_.fonts[FT_BODY],
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        RECT badge = ContentRect(164, 637, 40, 18);
+        FillRoundBorderC(dc, badge, S(9), kAccentLight, kAccentBorder, 1, gdi_);
+        DrawTextC(dc, L"BETA", badge, kSelectedFore, gdi_.fonts[FT_SUB85], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawToggleC(dc, ContentRect(292, 636, 40, 20), cfg_.theme == "dark", hot, true, gdi_);
+    }
+    DrawTextC(dc, L"深色模式：Win11 26H2 Fluent 风格，切换后立即生效", ContentRect(44, 670, 292, 18), kTextSub, gdi_.fonts[FT_USUB],
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     /* ---- 底部右卡：运行状态 ---- */
-    DrawCardC(dc, ContentRect(340, 512, 328, 152), gdi_);
-    DrawTextC(dc, L"运行状态", ContentRect(356, 520, 100, 22), kTextMain, gdi_.fonts[FT_BODYB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawCardC(dc, ContentRect(360, 512, 308, 188), gdi_);
+    DrawTextC(dc, L"运行状态", ContentRect(376, 520, 100, 22), kTextMain, gdi_.fonts[FT_BODYB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     DrawSmallButton(dc, ContentRect(554, 516, 98, 28), L"刷新检测", ID_BTN_REFRESH_MON);
-    DrawTextC(dc, monUpdated_, ContentRect(356, 547, 296, 18), kTextSub, gdi_.fonts[FT_USUB], DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextC(dc, monUpdated_, ContentRect(376, 547, 276, 18), kTextSub, gdi_.fonts[FT_USUB], DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
-    DrawTextC(dc, L"自动拾取", ContentRect(356, 568, 62, 20), kTextSub, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    DrawTextC(dc, monValues_[6], ContentRect(420, 568, 232, 20), monColors_[6] ? monColors_[6] : kTextMain, gdi_.fonts[FT_BODYB],
+    DrawTextC(dc, L"自动拾取", ContentRect(376, 568, 62, 20), kTextSub, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextC(dc, monValues_[6], ContentRect(440, 568, 212, 20), monColors_[6] ? monColors_[6] : kTextMain, gdi_.fonts[FT_BODYB],
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    DrawTextC(dc, L"游戏窗口", ContentRect(356, 592, 62, 20), kTextSub, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    DrawTextC(dc, monValues_[0], ContentRect(420, 592, 232, 20), monColors_[0] ? monColors_[0] : kTextMain, gdi_.fonts[FT_BODYB],
+    DrawTextC(dc, L"游戏窗口", ContentRect(376, 592, 62, 20), kTextSub, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextC(dc, monValues_[0], ContentRect(440, 592, 212, 20), monColors_[0] ? monColors_[0] : kTextMain, gdi_.fonts[FT_BODYB],
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     std::wstring windowLine = monValues_[1];
     if (!monValues_[5].empty() && monValues_[5] != L"—") {
         if (!windowLine.empty() && windowLine != L"—") windowLine += L" · ";
         windowLine += monValues_[5];
     }
-    DrawTextC(dc, L"窗口标题", ContentRect(356, 616, 62, 20), kTextSub, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    DrawTextC(dc, windowLine, ContentRect(420, 616, 232, 20), kTextMain, gdi_.fonts[FT_BODYB],
+    DrawTextC(dc, L"窗口标题", ContentRect(376, 616, 62, 20), kTextSub, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextC(dc, windowLine, ContentRect(440, 616, 212, 20), kTextMain, gdi_.fonts[FT_BODYB],
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     {
         int visionModules = (cfg_.autoCollect ? 1 : 0) + (cfg_.autoChest ? 1 : 0) + (cfg_.autoSkipStory ? 1 : 0);
@@ -2480,30 +2685,31 @@ void MainWindow::DrawSettingsPage(HDC dc)
             ? Format(L"识别 %d 项 · 上次 %.2f ms · 提示命中 %d · 跳过剧情 %d", visionModules, vus / 1000.0,
                      ctrl_->PromptHits(), ctrl_->StorySkips())
             : Format(L"识别 %d 项 · 等待画面帧（不计入拾取长按）", visionModules);
-        DrawTextC(dc, vinfo, ContentRect(356, 640, 296, 18), kTextSub, gdi_.fonts[FT_USUB],
+        DrawTextC(dc, vinfo, ContentRect(376, 640, 276, 18), kTextSub, gdi_.fonts[FT_USUB],
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
+    DrawTextC(dc, L"深色模式与多语言为 BETA 测试功能，欢迎反馈", ContentRect(376, 668, 276, 18), kTextSub, gdi_.fonts[FT_USUB],
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
-    DrawSmallButton(dc, ContentRect(28, 676, 140, 32), L"恢复默认设置", ID_BTN_RESET);
+    DrawSmallButton(dc, ContentRect(28, 708, 140, 32), L"恢复默认设置", ID_BTN_RESET);
 
-    if (cfg_.devMode) {
-        DrawCardC(dc, ContentRect(28, 720, 640, 108), gdi_);
-        DrawTextC(dc, L"开发者选项", ContentRect(44, 727, 110, 22), kTextMain, gdi_.fonts[FT_BODYB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        DrawTextC(dc, L"仅开发调试用 · 在「关于」页连点版本号 5 次可关闭并隐藏", ContentRect(152, 728, 500, 20), kTextSub,
-                  gdi_.fonts[FT_USUB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    /* ---- 开发者选项（BETA 3.0.0 起常驻设置页，无需再连点版本号） ---- */
+    DrawCardC(dc, ContentRect(28, 752, 640, 126), gdi_);
+    DrawTextC(dc, L"开发者选项", ContentRect(44, 758, 110, 22), kTextMain, gdi_.fonts[FT_BODYB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextC(dc, L"仅开发调试用 · 已内置在「设置」页（BETA 3.0.0 起无需连点版本号）", ContentRect(152, 759, 500, 20), kTextSub,
+              gdi_.fonts[FT_USUB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-        DrawTextC(dc, L"演练模式：只识别窗口，不发送任何按键", ContentRect(44, 756, 300, 30), kTextMain, gdi_.fonts[FT_BODY],
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        {
-            bool hot = (hoverId_ == ID_CHK_DRYRUN);
-            DrawToggleC(dc, ContentRect(350, 761, 40, 20), cfg_.dryRun, hot, true, gdi_);
-        }
-        DrawTextC(dc, L"内存回收间隔(秒)", ContentRect(398, 756, 120, 30), kTextMain, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        DrawNumericBorder(dc, ContentRect(522, 756, 64, 30), 0, 2);
-        DrawSmallButton(dc, ContentRect(592, 756, 64, 30), L"清空日志", ID_BTN_DEV_CLEARLOG);
-        DrawTextC(dc, L"命令行 --dry-run 强制演练；--no-hotkey 测试时不注册全局快捷键。", ContentRect(44, 790, 610, 18), kTextSub,
-                  gdi_.fonts[FT_USUB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextC(dc, L"演练模式：只识别窗口，不发送任何按键", ContentRect(44, 788, 300, 30), kTextMain, gdi_.fonts[FT_BODY],
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    {
+        bool hot = (hoverId_ == ID_CHK_DRYRUN);
+        DrawToggleC(dc, ContentRect(350, 793, 40, 20), cfg_.dryRun, hot, true, gdi_);
     }
+    DrawTextC(dc, L"内存回收间隔(秒)", ContentRect(398, 788, 120, 30), kTextMain, gdi_.fonts[FT_SUB85], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawNumericBorder(dc, ContentRect(522, 788, 64, 30), 0, 2);
+    DrawSmallButton(dc, ContentRect(592, 788, 64, 30), L"清空日志", ID_BTN_DEV_CLEARLOG);
+    DrawTextC(dc, L"命令行 --dry-run 强制演练；--no-hotkey 测试时不注册全局快捷键。", ContentRect(44, 826, 610, 18), kTextSub,
+              gdi_.fonts[FT_USUB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
 void MainWindow::DrawAboutPage(HDC dc)
@@ -2519,7 +2725,7 @@ void MainWindow::DrawAboutPage(HDC dc)
     DrawTextC(dc, verText, vr, kSelectedFore, gdi_.fonts[FT_VERSION], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     if (cfg_.devMode) {
-        DrawTextC(dc, L"开发者模式：已开启（选项在「设置」页底部）", ContentRect(290, 127, 380, 22), kSelectedFore, gdi_.fonts[FT_USUB],
+        DrawTextC(dc, L"开发者选项：已内置在「设置」页底部", ContentRect(290, 127, 380, 22), kSelectedFore, gdi_.fonts[FT_USUB],
                   DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     }
 
@@ -2530,23 +2736,23 @@ void MainWindow::DrawAboutPage(HDC dc)
               ContentRect(44, 216, 600, 20), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     {
         RECT tag1 = ContentRect(44, 238, 132, 20);
-        FillRoundBorderC(dc, tag1, S(10), RGB(232, 245, 233), RGB(190, 224, 194), 1, gdi_);
+        FillRoundBorderC(dc, tag1, S(10), Mix(RGB(232, 245, 233), RGB(28, 58, 38)), Mix(RGB(190, 224, 194), RGB(48, 94, 58)), 1, gdi_);
         DrawTextC(dc, L"该软件为开源项目", tag1, kGreenText, gdi_.fonts[FT_USUB], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         RECT tag2 = ContentRect(184, 238, 132, 20);
-        FillRoundBorderC(dc, tag2, S(10), RGB(245, 245, 245), RGB(225, 225, 225), 1, gdi_);
+        FillRoundBorderC(dc, tag2, S(10), Mix(RGB(245, 245, 245), RGB(50, 50, 50)), Mix(RGB(225, 225, 225), RGB(68, 68, 68)), 1, gdi_);
         DrawTextC(dc, L"单文件 exe · 免安装", tag2, kTextSub, gdi_.fonts[FT_USUB], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         RECT tag3 = ContentRect(324, 238, 160, 20);
-        FillRoundBorderC(dc, tag3, S(10), RGB(245, 245, 245), RGB(225, 225, 225), 1, gdi_);
+        FillRoundBorderC(dc, tag3, S(10), Mix(RGB(245, 245, 245), RGB(50, 50, 50)), Mix(RGB(225, 225, 225), RGB(68, 68, 68)), 1, gdi_);
         DrawTextC(dc, L"C11 核心 + C++17 界面", tag3, kTextSub, gdi_.fonts[FT_USUB], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
 
     RECT sep = ContentRect(32, 278, 640, 1);
-    FillRectC(dc, sep, RGB(214, 214, 214), gdi_);
+    FillRectC(dc, sep, Mix(RGB(214, 214, 214), RGB(74, 74, 74)), gdi_);
 
     std::wstring intro =
         L"面向《明日方舟：终末地》的轻量桌面小工具：托盘常驻，全局快捷键开关；在自动拾取页「自动拾取物品配置」中按分类勾选物品，另有可展开的「综合探索」，全分辨率可用，不切换窗口。\r\n"
-        L"BETA 2.8.2：修复 OCR 误匹配——过滤仓储 / 背包 / 排序列表等菜单文字，不再把库存物品名当成交互提示；日志命中标签按实际来源显示（物品配置 / 综合探索 / 自动采集 / 自动开启探索宝箱 / 附加关键词）；同一提示连续命中仍未消失时提示检查管理员权限或窗口模式。保留 2.8.1 便携化（配置与日志只写 exe 同目录）及带图物品配置与「综合探索」。";
-    DrawTextC(dc, intro, ContentRect(32, 294, 640, 92), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_TOP | DT_WORDBREAK);
+        L"BETA 3.0.0：界面升级为 Windows 11 26H2 Fluent 风格，新增 Win11 风格深色模式（BETA）以及繁體中文 / English 界面翻译（BETA，均在设置页切换）；开发者选项移入设置页；默认勾选全部 127 项物品（自动跳过剧情默认不勾）；修复捡取后长时间闲置再靠近箱子响应延迟的问题。";
+    DrawTextC(dc, intro, ContentRect(32, 294, 640, 96), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_TOP | DT_WORDBREAK);
 
     DrawSmallButton(dc, ContentRect(32, 404, 132, 34), L"打开配置文件", ID_BTN_ABOUT_CONFIG);
     DrawSmallButton(dc, ContentRect(176, 404, 120, 34), L"打开日志文件", ID_BTN_ABOUT_LOG);
@@ -2557,10 +2763,10 @@ void MainWindow::DrawAboutPage(HDC dc)
     std::wstring tip =
         L"「打开日志」会在独立窗口中查看实时运行日志（级别筛选、自动滚动、打开日志文件 / 目录、清空日志）；关闭日志窗口不会退出程序，也不影响自动拾取。\r\n"
         L"日志文件：" + Logger::Path();
-    DrawTextC(dc, tip, ContentRect(32, 456, 640, 60), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_TOP | DT_WORDBREAK);
+    DrawTextC(dc, tip, ContentRect(32, 456, 640, 132), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_TOP | DT_WORDBREAK);
 
     std::wstring footer = std::wstring(Program::Version) + L" · 作者：" + Program::Author + L" · 该软件为开源项目";
-    DrawTextC(dc, footer, ContentRect(32, 692, 640, 24), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextC(dc, footer, ContentRect(32, 704, 640, 24), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2653,17 +2859,16 @@ int MainWindow::HitTest(POINT pt) const
         for (const auto& it : rows) {
             if (ContainsPt(ContentRect(it.x + 8, it.y, it.w - 16, 32), pt)) return it.id;
         }
+        if (ContainsPt(ContentRect(36, 630, 304, 32), pt)) return ID_CHK_DARKMODE;
         if (ContainsPt(ContentRect(140, 460, 200, 30), pt)) return ID_SLIDER_VOLUME;
         if (ContainsPt(ContentRect(402, 460, 104, 30), pt)) return ID_BTN_TESTSOUND;
-        if (ContainsPt(ContentRect(44, 580, 152, 30), pt)) return ID_COMBO_LANGUAGE;
+        if (ContainsPt(ContentRect(44, 572, 180, 30), pt)) return ID_COMBO_LANGUAGE;
         if (ContainsPt(ContentRect(554, 516, 98, 28), pt)) return ID_BTN_REFRESH_MON;
-        if (ContainsPt(ContentRect(28, 676, 140, 32), pt)) return ID_BTN_RESET;
-        if (cfg_.devMode) {
-            if (ContainsPt(ContentRect(40, 752, 320, 34), pt)) return ID_CHK_DRYRUN;
-            if (ContainsPt(ContentRect(522 + 64 - 18, 756, 18, 15), pt)) return ID_SPIN_TRIM_UP;
-            if (ContainsPt(ContentRect(522 + 64 - 18, 771, 18, 15), pt)) return ID_SPIN_TRIM_DOWN;
-            if (ContainsPt(ContentRect(592, 756, 64, 30), pt)) return ID_BTN_DEV_CLEARLOG;
-        }
+        if (ContainsPt(ContentRect(28, 708, 140, 32), pt)) return ID_BTN_RESET;
+        if (ContainsPt(ContentRect(40, 784, 320, 34), pt)) return ID_CHK_DRYRUN;
+        if (ContainsPt(ContentRect(522 + 64 - 18, 788, 18, 15), pt)) return ID_SPIN_TRIM_UP;
+        if (ContainsPt(ContentRect(522 + 64 - 18, 803, 18, 15), pt)) return ID_SPIN_TRIM_DOWN;
+        if (ContainsPt(ContentRect(592, 788, 64, 30), pt)) return ID_BTN_DEV_CLEARLOG;
         break;
     }
     case Page::About:
@@ -2816,7 +3021,8 @@ int MainWindow::ShowComboPopup(const RECT& rect, const std::vector<std::wstring>
         UINT flags = MF_STRING;
         if (i == selected) flags |= MF_CHECKED;
         if (i < (int)disabled.size() && disabled[i]) flags |= MF_DISABLED | MF_GRAYED;
-        AppendMenuW(menu, flags, (UINT_PTR)(i + 1), items[i].c_str());
+        std::wstring label = TrText(items[i]);
+        AppendMenuW(menu, flags, (UINT_PTR)(i + 1), label.c_str());
     }
     POINT pt = {rect.left, rect.bottom};
     ClientToScreen(hwnd_, &pt);
@@ -2899,11 +3105,26 @@ void MainWindow::Activate(int id)
         break;
     }
     case ID_COMBO_LANGUAGE: {
-        /* 语言：简体中文可用；English 为 BETA 测试项，灰显不可选（暂不提供英文翻译） */
-        std::vector<std::wstring> items = {L"简体中文", L"English"};
-        ShowComboPopup(ContentRect(44, 580, 152, 30), items, 0, {false, true});
+        /* BETA 3.0.0：简体中文 / 繁體中文（BETA）/ English（BETA），切换后立即生效 */
+        std::vector<std::wstring> items = {L"简体中文", L"繁體中文", L"English"};
+        std::vector<std::string> codes = {"zh-CN", "zh-TW", "en-US"};
+        int cur = 0;
+        for (int i = 0; i < 3; ++i) if (cfg_.language == codes[i]) cur = i;
+        int idx = ShowComboPopup(ContentRect(44, 572, 180, 30), items, cur);
+        if (idx >= 0 && idx < 3 && owner_) {
+            std::string code = codes[idx];
+            owner_->UpdateSettingsFromUi([code](Config& c) { c.language = code; });
+            Logger::Info(L"界面语言已切换：" + Utf8ToWide(code));
+        }
         break;
     }
+    case ID_CHK_DARKMODE:
+        if (owner_) {
+            bool v = (cfg_.theme != "dark");
+            owner_->UpdateSettingsFromUi([v](Config& c) { c.theme = v ? "dark" : "light"; });
+            Logger::Info(v ? L"深色模式已开启（Win11 26H2 Fluent 风格，BETA）" : L"深色模式已关闭");
+        }
+        break;
     case ID_CHK_ESC:
         if (owner_) {
             bool v = !cfg_.escBeforeStart;
@@ -2994,13 +3215,16 @@ void MainWindow::Activate(int id)
                 c.autoChest = false;
                 c.autoSkipStory = false;
                 c.ocrKeywords.clear();
-                c.itemMask = "00000000000000000000000000000000";
+                c.itemMask = "7fffffffffffffffffffffffffffffff";
                 c.exploreGather = false;
                 c.exploreOpen = false;
                 c.exploreTouch = false;
                 c.exploreView = false;
                 c.exploreCollect = false;
                 c.pressCount = 10;
+                c.devMode = true;
+                c.theme = "light";
+                c.language = "zh-CN";
             });
             owner_->Notify(L"设置已恢复默认值（长按 1800 毫秒 / 间隔 250 毫秒 / 连按 10 下 / 拾取键 F / 快捷键 F9）");
         }
@@ -3012,18 +3236,13 @@ void MainWindow::Activate(int id)
             owner_->UpdateSettingsFromUi([v](Config& c) { c.dryRun = v; });
         }
         break;
-    case ID_BTN_VERSION: {
+    case ID_BTN_VERSION:
         versionClicks_++;
-        if (versionClicks_ < 5) break;
-        versionClicks_ = 0;
-        bool enable = !cfg_.devMode;
-        if (owner_) {
-            owner_->UpdateSettingsFromUi([enable](Config& c) { c.devMode = enable; });
-            Logger::Info(enable ? L"开发者模式已开启" : L"开发者模式已关闭");
-            owner_->Notify(enable ? L"已开启开发者模式：「设置」页底部出现开发者选项" : L"已关闭开发者模式：开发者选项已隐藏");
+        if (owner_ && versionClicks_ >= 5) {
+            versionClicks_ = 0;
+            owner_->Notify(L"开发者选项已常驻「设置」页底部，无需连点版本号");
         }
         break;
-    }
     case ID_BTN_ABOUT_CONFIG: if (owner_) owner_->OpenConfigFile(); break;
     case ID_BTN_ABOUT_LOG: if (owner_) owner_->OpenLogFile(); break;
     case ID_BTN_ABOUT_LOGDIR: if (owner_) owner_->OpenLogDirectory(); break;
@@ -3290,7 +3509,7 @@ namespace {
 constexpr int kHotkeyId = 0x4F45;
 constexpr UINT WM_TRAY = WM_APP + 1;
 
-const wchar_t* kTrayTitle = L"终末地集成工业辅助系统 BETA 2.8.2";
+const wchar_t* kTrayTitle = L"终末地集成工业辅助系统 BETA 3.0.0";
 }
 
 TrayApp::TrayApp(AutoPickupController& ctrl, HINSTANCE hInst, const Config& config, bool smoke, HANDLE showEvent)
@@ -3790,7 +4009,7 @@ void TrayApp::ShowTrayMenu()
     AutoPickupController::RunState s = ctrl_.State();
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
-    AppendMenuW(menu, MF_STRING, 1001, L"打开主界面");
+    AppendMenuW(menu, MF_STRING, 1001, TrText(L"打开主界面").c_str());
     std::wstring hk = Utf8ToWide(effectiveHotkey_);
     std::wstring suffix = hk.empty() ? L"" : L"（" + hk + L"）";
     std::wstring toggle = (s == AutoPickupController::Stopped ? L"开始自动拾取" : L"停止自动拾取") + suffix;
@@ -3798,13 +4017,13 @@ void TrayApp::ShowTrayMenu()
     std::wstring status = L"状态：" + StatusText(s, ctrl_.Rounds(), ctrl_.PauseReason());
     AppendMenuW(menu, MF_STRING | MF_GRAYED, 1003, status.c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | (Startup::IsEnabled() ? MF_CHECKED : 0), 1004, L"开机自动启动");
-    AppendMenuW(menu, MF_STRING, 1005, L"打开配置文件");
-    AppendMenuW(menu, MF_STRING, 1006, L"重新加载配置");
-    AppendMenuW(menu, MF_STRING, 1007, L"打开日志");
-    AppendMenuW(menu, MF_STRING, 1008, L"查看运行日志");
+    AppendMenuW(menu, MF_STRING | (Startup::IsEnabled() ? MF_CHECKED : 0), 1004, TrText(L"开机自动启动").c_str());
+    AppendMenuW(menu, MF_STRING, 1005, TrText(L"打开配置文件").c_str());
+    AppendMenuW(menu, MF_STRING, 1006, TrText(L"重新加载配置").c_str());
+    AppendMenuW(menu, MF_STRING, 1007, TrText(L"打开日志").c_str());
+    AppendMenuW(menu, MF_STRING, 1008, TrText(L"查看运行日志").c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, 1009, L"退出");
+    AppendMenuW(menu, MF_STRING, 1009, TrText(L"退出").c_str());
 
     HWND hwnd = window_->Hwnd();
     POINT pt;

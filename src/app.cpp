@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.2 —— C++ 中间层（程序逻辑实现）
+ * 终末地集成工业辅助系统 BETA 3.0.0 —— C++ 中间层（程序逻辑实现）
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  *
@@ -23,7 +23,7 @@
 #include <memory>
 
 namespace Program {
-const wchar_t* const Version = L"BETA 2.8.2";
+const wchar_t* const Version = L"BETA 3.0.0";
 const wchar_t* const Author = L"大卫在塔卫二养鳄鱼";
 const wchar_t* const RepoOwner = L"Endfield AutoCore System (ELACS)";
 bool CliDryRun = false;
@@ -312,6 +312,10 @@ void Config::ToC(ApConfigC* c) const
     c->pressCount = pressCount;
     c->devMode = devMode ? 1 : 0;
     c->dryRun = dryRun ? 1 : 0;
+    strncpy(c->theme, theme.c_str(), sizeof(c->theme) - 1);
+    c->theme[sizeof(c->theme) - 1] = '\0';
+    strncpy(c->language, language.c_str(), sizeof(c->language) - 1);
+    c->language[sizeof(c->language) - 1] = '\0';
 }
 
 Config Config::FromC(const ApConfigC& c)
@@ -338,15 +342,17 @@ Config Config::FromC(const ApConfigC& c)
     cfg.autoChest = c.autoChest != 0;
     cfg.autoSkipStory = c.autoSkipStory != 0;
     cfg.ocrKeywords = c.ocrKeywords;
-    cfg.itemMask = c.itemMask[0] ? c.itemMask : "00000000000000000000000000000000";
+    cfg.itemMask = c.itemMask[0] ? c.itemMask : "7fffffffffffffffffffffffffffffff";
     cfg.exploreGather = c.exploreGather != 0;
     cfg.exploreOpen = c.exploreOpen != 0;
     cfg.exploreTouch = c.exploreTouch != 0;
     cfg.exploreView = c.exploreView != 0;
     cfg.exploreCollect = c.exploreCollect != 0;
     cfg.pressCount = c.pressCount;
-    cfg.devMode = c.devMode != 0;
+    cfg.devMode = true; /* 3.0.0：开发者选项常驻设置页 */
     cfg.dryRun = c.dryRun != 0;
+    cfg.theme = (c.theme[0] ? c.theme : "light");
+    cfg.language = (c.language[0] ? c.language : "zh-CN");
     return cfg;
 }
 
@@ -458,7 +464,7 @@ std::string UpperAsciiStr(const std::string& s)
 
 namespace Startup {
 static const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-static const wchar_t* kValueName = L"AutoPickupBeta282"; /* 与 1.0 / 2.0 的注册表值区分 */
+static const wchar_t* kValueName = L"AutoPickupBeta300"; /* 与 1.0 / 2.0 的注册表值区分 */
 
 bool IsEnabled()
 {
@@ -1431,7 +1437,9 @@ void AutoPickupController::WorkerLoop()
                 //    看到关键词（拾取/开启等）→ 松开长按 → 单点 N 下 → 再恢复长按。
                 auto holdStart = steadyNow();
                 auto lastVisionCheck = holdStart;
-                auto lastOcrCheck = holdStart;
+                /* 3.0.0 响应修复：按下后立即做首次 OCR（不再固定空等 80ms），
+                 * 并在长按 / burst / 间隔阶段都保持文字识别，避免“捡完一个后隔久了再靠近箱子反应慢”。 */
+                auto lastOcrCheck = holdStart - std::chrono::milliseconds(80);
                 bool interrupted = false;
                 bool lostForeground = false;
                 bool storyHit = false;
@@ -1490,6 +1498,11 @@ void AutoPickupController::WorkerLoop()
                                     }
                                     keyDown = true;
                                 }
+                                /* 3.0.0：burst 结束后重置长按计时并从当前帧立即恢复 OCR，
+                                 * 避免沿用旧 holdStart 导致刚捡完就进入无识别的间隔等待。 */
+                                holdStart = steadyNow();
+                                lastVisionCheck = holdStart;
+                                lastOcrCheck = holdStart - std::chrono::milliseconds(80);
                             }
                         } else if (r < 0 && msBetween(steadyNow(), lastOcrWarn) >= 5000) {
                             lastOcrWarn = steadyNow();
@@ -1521,8 +1534,36 @@ void AutoPickupController::WorkerLoop()
                 }
                 if (reachMaxRounds(round, cfg.maxRounds)) break;
 
-                // 6. 轮次间隔
-                if (WaitInterruptible(cfg.intervalMs)) break;
+                // 6. 轮次间隔（3.0.0：间隔期间仍每 80ms 做 OCR，命中立即响应，不再盲等）
+                {
+                    auto waitStart = steadyNow();
+                    auto lastIdleOcr = waitStart - std::chrono::milliseconds(80);
+                    bool hardStop = false;
+                    while (msBetween(steadyNow(), waitStart) < cfg.intervalMs) {
+                        if (WaitInterruptible(25)) { hardStop = true; break; }
+                        if (!IsWindow(game) || !Native::IsForeground(game)) break;
+                        Config live = CurrentConfig();
+                        if (!live.autoPickup) break;
+                        if (ApOcrWanted(live) && msBetween(steadyNow(), lastIdleOcr) >= 80) {
+                            lastIdleOcr = steadyNow();
+                            std::wstring hit, raw;
+                            int r = detectPromptByText(live, hit, raw);
+                            if (r == 1) {
+                                auto now = steadyNow();
+                                if (!hasPromptAction || msBetween(now, lastPromptAction) >= 600) {
+                                    hasPromptAction = true;
+                                    lastPromptAction = now;
+                                    ensureReleased();
+                                    if (!doPromptBurst(live, hit, raw)) { hardStop = true; break; }
+                                    if (reachMaxRounds(Rounds(), live.maxRounds)) { hardStop = true; break; }
+                                    // 已响应：直接进入下一轮长按
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (hardStop) break;
+                }
                 continue;
             }
 
@@ -1626,12 +1667,13 @@ int RunSelfTest()
                      defaults.notify == true && defaults.memoryTrim == true && defaults.trimIntervalSec == 30 &&
                      defaults.exitOnClose == false && defaults.maxRounds == 0 && defaults.preventSleep == false &&
                      defaults.autoPickup == true && defaults.autoCollect == false && defaults.autoChest == false &&
-                     defaults.autoSkipStory == false && defaults.pressCount == 10 && defaults.devMode == false && defaults.dryRun == false &&
+                     defaults.autoSkipStory == false && defaults.pressCount == 10 && defaults.devMode == true && defaults.dryRun == false &&
                      cdef.holdMs == 1800 && cdef.intervalMs == 250 && cdef.soundVolume == 50 && cdef.trimIntervalSec == 30 &&
                      cdef.exitOnClose == 0 && cdef.maxRounds == 0 && cdef.preventSleep == 0 && cdef.autoPickup == 1 &&
-                     cdef.autoCollect == 0 && cdef.autoChest == 0 && cdef.autoSkipStory == 0 && cdef.pressCount == 10 &&
+                     cdef.autoCollect == 0 && cdef.autoChest == 0 && cdef.autoSkipStory == 0 && cdef.pressCount == 10 && cdef.devMode == 1 &&
                      defaults.ocrKeywords.empty() && cdef.ocrKeywords[0] == '\0' &&
-                     defaults.itemMask == "00000000000000000000000000000000" && std::string(cdef.itemMask) == "00000000000000000000000000000000" &&
+                     defaults.itemMask == "7fffffffffffffffffffffffffffffff" && std::string(cdef.itemMask) == "7fffffffffffffffffffffffffffffff" &&
+                     defaults.theme == "light" && defaults.language == "zh-CN" && std::string(cdef.theme) == "light" && std::string(cdef.language) == "zh-CN" &&
                      !defaults.exploreGather && !defaults.exploreOpen && !defaults.exploreTouch && !defaults.exploreView && !defaults.exploreCollect &&
                      cdef.exploreGather == 0 && cdef.exploreOpen == 0 && cdef.exploreTouch == 0 && cdef.exploreView == 0 && cdef.exploreCollect == 0;
         check(L"默认配置（C/C++ 一致）", defOk, L"");
@@ -1668,7 +1710,9 @@ int RunSelfTest()
         c.pressCount = 7;
         c.devMode = true;
         c.dryRun = true;
-        std::wstring temp = Logger::Dir() + L"\\autopickup_beta282_selftest.ini";
+        c.theme = "dark";
+        c.language = "en-US";
+        std::wstring temp = Logger::Dir() + L"\\autopickup_beta300_selftest.ini";
         bool saved = SaveConfig(c, temp);
         Config d = LoadConfigExplicit(temp, false);
         bool rtOk = saved && d.holdMs == 1234 && d.intervalMs == 456 && d.pickupKey == "E" && d.hotkey == "F10" &&
@@ -1677,7 +1721,7 @@ int RunSelfTest()
                     d.preventSleep && !d.autoPickup && d.autoCollect && d.autoChest && d.autoSkipStory && d.ocrKeywords == "拾取,开启,调查" &&
                     d.itemMask == "80000000000000000000000000000001" && d.exploreGather && d.exploreOpen &&
                     !d.exploreTouch && d.exploreView && d.exploreCollect &&
-                    d.pressCount == 7 && d.devMode && d.dryRun;
+                    d.pressCount == 7 && d.devMode && d.dryRun && d.theme == "dark" && d.language == "en-US";
         DeleteFileW(temp.c_str());
         check(L"配置往返（C 解析/序列化 + C++ 文件）", rtOk, temp);
 

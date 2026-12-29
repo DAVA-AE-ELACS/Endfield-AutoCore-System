@@ -20,14 +20,18 @@ Windows 10 / 11 的 64 位版本均可使用；正在开发 32 位版本和 ARM 
 - **仅游戏前台响应**：发键与截屏前都检查终末地窗口是否在前台；切出游戏立即松开按键并暂停，切回稳定后恢复；不切换窗口、不抢占焦点。
 - **全局快捷键**：默认 `F9`，冲突时自动回退 `F10 / F8 / F7`。
 - **便携化**：配置、运行日志、自检日志全部只写在 exe 所在文件夹内，不写 AppData / Temp；整个文件夹可直接用 WinRAR 打包，解压到任意路径即用。
-- **Windows 11 Fluent 风格界面**：侧栏导航、白色卡片、Per-Monitor V2 DPI 自适应，支持托盘常驻与单实例。
+- **Windows 11 26H2 风格界面**：Fluent 圆角窗口（DWM 圆角 / Mica / 标题栏跟随主题）、侧栏导航、卡片、Per-Monitor V2 DPI 自适应，支持托盘常驻与单实例。
+- **深色模式（BETA）**：设置页开关，Win11 26H2 深色 Fluent 全套配色，主窗口、日志窗口、输入框、按钮、标题栏即时同步。
+- **多语言（BETA）**：设置页语言下拉提供 简体中文 / 繁體中文（BETA）/ English（BETA），切换后立即生效。
+- **默认配置**：127 项自动拾取物品默认全部勾选；自动跳过剧情默认不勾选；开发者选项常驻设置页底部。
+- **响应速度修复（3.0.0）**：按下拾取键立即首次 OCR；命中后重置长按计时并立即恢复识别；轮次间隔期间仍每 80ms 持续 OCR，修复捡取后长时间闲置再靠近箱子响应延迟的问题。
 
 ## 下载与运行
 
-最新测试版：**BETA 2.8.2**
+最新测试版：**BETA 3.0.0**
 
-1. 从 [Releases](https://github.com/DAVA-AE-ELACS/Endfield-AutoCore-System/releases) 下载 `ELACS-BETA-2.8.2.zip`（或独立 exe），解压到任意文件夹；
-2. 双击 `AutoPickup-BETA2.8.2.exe`，首次运行会在同目录生成 `AutoPickup.ini` 与 `logs\`；
+1. 从 [Releases](https://github.com/DAVA-AE-ELACS/Endfield-AutoCore-System/releases) 下载 [`ELACS-BETA-3.0.0.zip`](https://github.com/DAVA-AE-ELACS/Endfield-AutoCore-System/releases/download/v3.0.0/ELACS-BETA-3.0.0.zip)（或 [`AutoPickup-BETA3.0.0.exe`](https://github.com/DAVA-AE-ELACS/Endfield-AutoCore-System/releases/download/v3.0.0/AutoPickup-BETA3.0.0.exe)），解压到任意文件夹；
+2. 双击 `AutoPickup-BETA3.0.0.exe`，首次运行会在同目录生成 `AutoPickup.ini` 与 `logs\`；
 3. 打开《明日方舟：终末地》；
 4. 在「自动拾取物品配置」中展开分类勾选需要的物品，或在下方「综合探索」中勾选场景动作；若提示只写「采集」/「打开」等通用词，请同时勾选顶部「自动采集（OCR）」/「自动开启探索宝箱（OCR）」；
 5. 按 `F9` 或点击主界面按钮开始 / 停止。
@@ -51,7 +55,7 @@ Windows 10 / 11 的 64 位版本均可使用；正在开发 32 位版本和 ARM 
 - **中间位**：仅在新增功能时递增（非功能更新不动）；
 - **尾部一位**：用于补丁 / 修复 / 其他改动。
 
-例如：2.7.2 → 2.8.0 为新增功能（物品配置 + 综合探索）；2.8.0 → 2.8.1 为便携化补丁；2.8.1 → 2.8.2 为 OCR 误匹配与日志修复补丁。
+例如：2.7.2 → 2.8.0 为新增功能（物品配置 + 综合探索）；2.8.0 → 2.8.1 为便携化补丁；2.8.1 → 2.8.2 为 OCR 误匹配与日志修复补丁；2.8.2 → 3.0.0 为大版本更新（Win11 26H2 界面、深色模式、多语言、默认项与延迟响应修复）。
 
 ## 从源码构建
 
@@ -77,7 +81,7 @@ bash build.sh
 ### 自检
 
 ```bat
-AutoPickup-BETA2.8.2.exe --selftest
+AutoPickup-BETA3.0.0.exe --selftest
 ```
 
 自检共 12 项，覆盖默认配置、配置往返、物品数据与内嵌图标、热键映射、提示音 WAV、日志尾部读取、控制器生命周期、游戏窗口检测、前台判断、轻量视觉识别、Windows OCR 合成帧与主界面构建冒烟。

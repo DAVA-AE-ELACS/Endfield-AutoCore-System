@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.2 —— C 语言核心模块
+ * 终末地集成工业辅助系统 BETA 3.0.0 —— C 语言核心模块
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  *
@@ -49,6 +49,8 @@ typedef struct ApConfigC {
     int pressCount;
     int devMode;
     int dryRun;
+    char theme[16];          /* 界面主题：light / dark */
+    char language[16];       /* 界面语言：zh-CN / zh-TW / en-US */
 } ApConfigC;
 
 /* 填充默认配置（与 BETA 2.0 的默认值完全一致）。 */

@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.2 —— C 语言核心模块实现（C11）
+ * 终末地集成工业辅助系统 BETA 3.0.0 —— C 语言核心模块实现（C11）
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  */
@@ -169,15 +169,17 @@ void ap_config_defaults(ApConfigC* cfg)
     cfg->autoChest = 0;
     cfg->autoSkipStory = 0;
     cfg->ocrKeywords[0] = '\0';
-    ap_copy(cfg->itemMask, sizeof(cfg->itemMask), "00000000000000000000000000000000");
+    ap_copy(cfg->itemMask, sizeof(cfg->itemMask), "7fffffffffffffffffffffffffffffff");
     cfg->exploreGather = 0;
     cfg->exploreOpen = 0;
     cfg->exploreTouch = 0;
     cfg->exploreView = 0;
     cfg->exploreCollect = 0;
     cfg->pressCount = 10;
-    cfg->devMode = 0;
+    cfg->devMode = 1;
     cfg->dryRun = 0;
+    ap_copy(cfg->theme, sizeof(cfg->theme), "light");
+    ap_copy(cfg->language, sizeof(cfg->language), "zh-CN");
 }
 
 int ap_config_parse(const char* text, ApConfigC* cfg, char* warn, size_t warnCap)
@@ -285,7 +287,7 @@ int ap_config_parse(const char* text, ApConfigC* cfg, char* warn, size_t warnCap
             for (int i = 0; i < 32; ++i) {
                 char c = cfg->itemMask[i];
                 if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
-                    ap_copy(cfg->itemMask, sizeof(cfg->itemMask), "00000000000000000000000000000000");
+                    ap_copy(cfg->itemMask, sizeof(cfg->itemMask), "7fffffffffffffffffffffffffffffff");
                     break;
                 }
             }
@@ -308,6 +310,13 @@ int ap_config_parse(const char* text, ApConfigC* cfg, char* warn, size_t warnCap
             cfg->devMode = ap_parse_bool(value);
         } else if (ap_ieq(key, "DryRun")) {
             cfg->dryRun = ap_parse_bool(value);
+        } else if (ap_ieq(key, "Theme")) {
+            if (ap_ieq(value, "dark")) ap_copy(cfg->theme, sizeof(cfg->theme), "dark");
+            else ap_copy(cfg->theme, sizeof(cfg->theme), "light");
+        } else if (ap_ieq(key, "Language")) {
+            if (ap_ieq(value, "en-US")) ap_copy(cfg->language, sizeof(cfg->language), "en-US");
+            else if (ap_ieq(value, "zh-TW")) ap_copy(cfg->language, sizeof(cfg->language), "zh-TW");
+            else ap_copy(cfg->language, sizeof(cfg->language), "zh-CN");
         }
     }
     return warnCount;
@@ -357,7 +366,7 @@ int ap_config_serialize(const ApConfigC* cfg, char* out, size_t cap, size_t* out
     o.overflow = 0;
     out[0] = '\0';
 
-    ap_out_str(&o, "; 终末地集成工业辅助系统 BETA 2.8.2 配置文件（作者：大卫在塔卫二养鳄鱼）\r\n");
+    ap_out_str(&o, "; 终末地集成工业辅助系统 BETA 3.0.0 配置文件（作者：大卫在塔卫二养鳄鱼）\r\n");
     ap_out_str(&o, "; 可在此修改，或在主界面 / 托盘菜单中修改\r\n");
     ap_out_str(&o, "[auto-pickup]\r\n");
     ap_out_str(&o, "; 每轮长按拾取键的时长，单位毫秒（200 ~ 10000）\r\n");
@@ -414,11 +423,14 @@ int ap_config_serialize(const ApConfigC* cfg, char* out, size_t cap, size_t* out
     ap_out_str(&o, "; 识别到交互提示（采集 / 宝箱）后连按拾取键的次数（1 ~ 30，默认 10）\r\n");
     ap_out_fmt(&o, "PressCount=%d\r\n", cfg->pressCount);
     ap_out_str(&o, "\r\n");
-    ap_out_str(&o, "; —— 开发者选项（默认隐藏；在「关于」页连续点击版本号 5 次可显示 / 隐藏）——\r\n");
-    ap_out_str(&o, "; DevMode=true 时「设置」页底部出现开发者选项\r\n");
+    ap_out_str(&o, "; —— 开发者选项（BETA 3.0.0 起直接显示在「设置」页底部）——\r\n");
     ap_out_fmt(&o, "DevMode=%s\r\n", ap_b(cfg->devMode));
     ap_out_str(&o, "; 演练模式：只识别游戏窗口 / 前台，不发送任何按键（true / false）\r\n");
     ap_out_fmt(&o, "DryRun=%s\r\n", ap_b(cfg->dryRun));
+    ap_out_str(&o, "; 界面主题：light（浅色）/ dark（深色，Win11 风格，BETA）\r\n");
+    ap_out_fmt(&o, "Theme=%s\r\n", cfg->theme);
+    ap_out_str(&o, "; 界面语言：zh-CN（简体中文）/ zh-TW（繁體中文，BETA）/ en-US（English，BETA）\r\n");
+    ap_out_fmt(&o, "Language=%s\r\n", cfg->language);
 
     if (o.overflow) return -1;
     if (outLen) *outLen = o.used;

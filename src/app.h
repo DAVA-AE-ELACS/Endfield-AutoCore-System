@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.2 —— C++ 中间层（程序逻辑）
+ * 终末地集成工业辅助系统 BETA 3.0.0 —— C++ 中间层（程序逻辑）
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  */
@@ -28,7 +28,7 @@
 #include "core_c.h"
 
 namespace Program {
-extern const wchar_t* const Version;   /* L"BETA 2.8.2" */
+extern const wchar_t* const Version;   /* L"BETA 3.0.0" */
 extern const wchar_t* const Author;    /* L"大卫在塔卫二养鳄鱼" */
 extern const wchar_t* const RepoOwner; /* 参考项目说明 */
 extern bool CliDryRun;                 /* --dry-run 强制演练模式 */
@@ -71,15 +71,17 @@ struct Config {
     bool autoChest = false;
     bool autoSkipStory = false;
     std::string ocrKeywords;             /* OCR 附加关键词（UTF-8，逗号分隔，可留空） */
-    std::string itemMask = "00000000000000000000000000000000"; /* 自动拾取物品配置（127 项选部位图） */
+    std::string itemMask = "7fffffffffffffffffffffffffffffff"; /* 自动拾取物品配置（127 项默认全选） */
     bool exploreGather = false;
     bool exploreOpen = false;
     bool exploreTouch = false;
     bool exploreView = false;
     bool exploreCollect = false;
     int pressCount = 10;
-    bool devMode = false;
+    bool devMode = true;
     bool dryRun = false;
+    std::string theme = "light";         /* light / dark（Win11 风格深色，BETA） */
+    std::string language = "zh-CN";      /* zh-CN / zh-TW / en-US */
     std::wstring loadedFrom;
 
     void ToC(ApConfigC* c) const;
