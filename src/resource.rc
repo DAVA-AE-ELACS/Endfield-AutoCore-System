@@ -5,8 +5,8 @@
 1 24 "app.manifest"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 2,8,1,0
- PRODUCTVERSION 2,8,1,0
+ FILEVERSION 2,8,2,0
+ PRODUCTVERSION 2,8,2,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -18,13 +18,13 @@ BEGIN
         BLOCK "080404b0"
         BEGIN
             VALUE "CompanyName", "大卫在塔卫二养鳄鱼"
-            VALUE "FileDescription", "Endfield AutoCore System (ELACS) - 终末地集成工业辅助系统 BETA 2.8.1"
-            VALUE "FileVersion", "2.8.1.0"
-            VALUE "InternalName", "AutoPickup-BETA2.8.1"
+            VALUE "FileDescription", "Endfield AutoCore System (ELACS) - 终末地集成工业辅助系统 BETA 2.8.2"
+            VALUE "FileVersion", "2.8.2.0"
+            VALUE "InternalName", "AutoPickup-BETA2.8.2"
             VALUE "LegalCopyright", "该软件为开源项目 · 作者：大卫在塔卫二养鳄鱼"
-            VALUE "OriginalFilename", "AutoPickup-BETA2.8.1.exe"
+            VALUE "OriginalFilename", "AutoPickup-BETA2.8.2.exe"
             VALUE "ProductName", "终末地集成工业辅助系统"
-            VALUE "ProductVersion", "BETA 2.8.1"
+            VALUE "ProductVersion", "BETA 2.8.2"
         END
     END
     BLOCK "VarFileInfo"

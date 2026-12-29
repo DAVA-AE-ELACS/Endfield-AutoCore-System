@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.1 —— 程序入口
+ * 终末地集成工业辅助系统 BETA 2.8.2 —— 程序入口
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  */
@@ -28,9 +28,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
     Program::CliNoHotkey = noHotkey;
 
     /* 单实例：与 1.0（AutoPickup_Endfield）、2.0（AutoPickup_Endfield_Beta2）隔离，可并存 */
-    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\AutoPickup_Endfield_Beta281");
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\AutoPickup_Endfield_Beta282");
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
-        HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, L"Local\\AutoPickup_Endfield_Beta281_Show");
+        HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, L"Local\\AutoPickup_Endfield_Beta282_Show");
         if (ev) {
             SetEvent(ev);
             CloseHandle(ev);
@@ -45,7 +45,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
     Logger::Info(Format(L"程序启动 %s（作者：%s，C/C++ 原生版）%s", Program::Version, Program::Author,
                         effectiveDryRun ? L"（演练模式：只识别、不发送任何按键）" : L""));
 
-    HANDLE showEvent = CreateEventW(nullptr, FALSE, FALSE, L"Local\\AutoPickup_Endfield_Beta281_Show");
+    HANDLE showEvent = CreateEventW(nullptr, FALSE, FALSE, L"Local\\AutoPickup_Endfield_Beta282_Show");
     {
         AutoPickupController controller(config, effectiveDryRun);
         {

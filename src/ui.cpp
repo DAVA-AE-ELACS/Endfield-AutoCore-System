@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.1 —— Win32 原生界面 / 托盘 / 交互实现
+ * 终末地集成工业辅助系统 BETA 2.8.2 —— Win32 原生界面 / 托盘 / 交互实现
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  *
@@ -606,7 +606,7 @@ LogWindow::LogWindow(TrayApp* owner, HINSTANCE hInst, HWND ownerHwnd)
     wc.hInstance = hInst_;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = nullptr;
-    wc.lpszClassName = L"AutoPickupBeta281Log";
+    wc.lpszClassName = L"AutoPickupBeta282Log";
     RegisterClassExW(&wc);
     EnsureCreated();
 }
@@ -639,7 +639,7 @@ void LogWindow::EnsureCreated()
     if (x < wa.left) x = wa.left;
     if (y < wa.top) y = wa.top;
     /* 独立顶层窗口（不设 owner）：主窗口最小化到托盘时日志窗口仍可单独显示 / 关闭 */
-    hwnd_ = CreateWindowExW(0, L"AutoPickupBeta281Log", L"运行日志 — 终末地集成工业辅助系统 BETA 2.8.1", WS_OVERLAPPEDWINDOW, x, y, w,
+    hwnd_ = CreateWindowExW(0, L"AutoPickupBeta282Log", L"运行日志 — 终末地集成工业辅助系统 BETA 2.8.2", WS_OVERLAPPEDWINDOW, x, y, w,
                             h, nullptr, nullptr, hInst_, this);
     if (hwnd_ && !icon_) {
         HICON ico = (HICON)LoadImageW(hInst_, MAKEINTRESOURCEW(1), IMAGE_ICON, S(32), S(32), LR_DEFAULTCOLOR);
@@ -1218,7 +1218,7 @@ MainWindow::MainWindow(TrayApp* owner, AutoPickupController* ctrl, HINSTANCE hIn
     wc.hInstance = hInst_;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = nullptr;
-    wc.lpszClassName = L"AutoPickupBeta281Main";
+    wc.lpszClassName = L"AutoPickupBeta282Main";
     RegisterClassExW(&wc);
     wc.hInstance = hInst_;
 
@@ -1236,7 +1236,7 @@ MainWindow::MainWindow(TrayApp* owner, AutoPickupController* ctrl, HINSTANCE hIn
     if (x < wa.left) x = wa.left;
     if (y < wa.top) y = wa.top;
 
-    hwnd_ = CreateWindowExW(0, L"AutoPickupBeta281Main", L"终末地集成工业辅助系统 BETA 2.8.1", style, x, y, w, h, nullptr, nullptr,
+    hwnd_ = CreateWindowExW(0, L"AutoPickupBeta282Main", L"终末地集成工业辅助系统 BETA 2.8.2", style, x, y, w, h, nullptr, nullptr,
                             hInst_, this);
     if (hwnd_) {
         HICON ico = (HICON)LoadImageW(hInst_, MAKEINTRESOURCEW(1), IMAGE_ICON, S(48), S(48), LR_DEFAULTCOLOR);
@@ -2375,7 +2375,7 @@ void MainWindow::DrawPickupPage(HDC dc)
     DrawTextC(dc, L"使用提示", CR(48, geo.hintY + 6, 200, 24), kTextMain, gdi_.fonts[FT_SECTION], DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     std::wstring hint =
         L"识别方式：用 Windows 内置中文 OCR 读取画面前景文字，命中「已勾选物品名称 / 综合探索动作 / 附加关键词」任一才触发单点拾取键 10 下（每下 30ms）。\r\n"
-        L"「自动采集」「自动开启宝箱」分别自动加入关键词「采集」「打开」；不勾选任何物品 / 综合探索 / 模块时 OCR 不工作。\r\n"
+        L"「自动采集」「自动开启宝箱」分别自动加入关键词「采集」「打开」；只勾物品名称只匹配显示该名称的提示。不勾选任何物品 / 综合探索 / 模块时 OCR 不工作。\r\n"
         L"物品名称与图标来自森空岛终末地 WIKI（自然资源、珍贵材料归入「采集」，采集材料归入「收集」）；「打开 / 触碰 / 查看」属于场景交互动作，在「综合探索」中勾选。\r\n"
         L"只在前台为终末地窗口时截屏 / 发键，不读内存、不注入游戏；OCR 依赖系统「中文(简体)」语言组件。全屏独占若捕获失败请改用无边框窗口。";
     DrawTextC(dc, hint, CR(48, geo.hintY + 36, 600, 160), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_TOP | DT_WORDBREAK);
@@ -2545,7 +2545,7 @@ void MainWindow::DrawAboutPage(HDC dc)
 
     std::wstring intro =
         L"面向《明日方舟：终末地》的轻量桌面小工具：托盘常驻，全局快捷键开关；在自动拾取页「自动拾取物品配置」中按分类勾选物品，另有可展开的「综合探索」，全分辨率可用，不切换窗口。\r\n"
-        L"BETA 2.8.1：便携化修复——配置文件、运行日志、日志轮转、自检日志与测试临时文件全部只写在 exe 所在文件夹内（配置位于同目录 AutoPickup.ini，日志位于同目录 logs\\），不再向 AppData / 临时目录写入任何文件；保留 2.8.0 的带图物品配置（图标 + 勾选框）、分类折叠与「综合探索」，以及 Windows 内置中文 OCR 匹配与单点拾取键 10 下。";
+        L"BETA 2.8.2：修复 OCR 误匹配——过滤仓储 / 背包 / 排序列表等菜单文字，不再把库存物品名当成交互提示；日志命中标签按实际来源显示（物品配置 / 综合探索 / 自动采集 / 自动开启探索宝箱 / 附加关键词）；同一提示连续命中仍未消失时提示检查管理员权限或窗口模式。保留 2.8.1 便携化（配置与日志只写 exe 同目录）及带图物品配置与「综合探索」。";
     DrawTextC(dc, intro, ContentRect(32, 294, 640, 92), kTextSub, gdi_.fonts[FT_USUB], DT_LEFT | DT_TOP | DT_WORDBREAK);
 
     DrawSmallButton(dc, ContentRect(32, 404, 132, 34), L"打开配置文件", ID_BTN_ABOUT_CONFIG);
@@ -3290,7 +3290,7 @@ namespace {
 constexpr int kHotkeyId = 0x4F45;
 constexpr UINT WM_TRAY = WM_APP + 1;
 
-const wchar_t* kTrayTitle = L"终末地集成工业辅助系统 BETA 2.8.1";
+const wchar_t* kTrayTitle = L"终末地集成工业辅助系统 BETA 2.8.2";
 }
 
 TrayApp::TrayApp(AutoPickupController& ctrl, HINSTANCE hInst, const Config& config, bool smoke, HANDLE showEvent)

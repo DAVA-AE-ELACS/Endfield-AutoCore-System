@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.1 —— C++ 中间层（程序逻辑）
+ * 终末地集成工业辅助系统 BETA 2.8.2 —— C++ 中间层（程序逻辑）
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  */
@@ -28,7 +28,7 @@
 #include "core_c.h"
 
 namespace Program {
-extern const wchar_t* const Version;   /* L"BETA 2.8.1" */
+extern const wchar_t* const Version;   /* L"BETA 2.8.2" */
 extern const wchar_t* const Author;    /* L"大卫在塔卫二养鳄鱼" */
 extern const wchar_t* const RepoOwner; /* 参考项目说明 */
 extern bool CliDryRun;                 /* --dry-run 强制演练模式 */

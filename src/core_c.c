@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.1 —— C 语言核心模块实现（C11）
+ * 终末地集成工业辅助系统 BETA 2.8.2 —— C 语言核心模块实现（C11）
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  */
@@ -357,7 +357,7 @@ int ap_config_serialize(const ApConfigC* cfg, char* out, size_t cap, size_t* out
     o.overflow = 0;
     out[0] = '\0';
 
-    ap_out_str(&o, "; 终末地集成工业辅助系统 BETA 2.8.1 配置文件（作者：大卫在塔卫二养鳄鱼）\r\n");
+    ap_out_str(&o, "; 终末地集成工业辅助系统 BETA 2.8.2 配置文件（作者：大卫在塔卫二养鳄鱼）\r\n");
     ap_out_str(&o, "; 可在此修改，或在主界面 / 托盘菜单中修改\r\n");
     ap_out_str(&o, "[auto-pickup]\r\n");
     ap_out_str(&o, "; 每轮长按拾取键的时长，单位毫秒（200 ~ 10000）\r\n");

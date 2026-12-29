@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="2.8.1.0" processorArchitecture="amd64" name="Endfield.AutoPickup.Beta281" type="win32"/>
-  <description>终末地集成工业辅助系统 BETA 2.8.1（作者：大卫在塔卫二养鳄鱼）</description>
+  <assemblyIdentity version="2.8.2.0" processorArchitecture="amd64" name="Endfield.AutoPickup.Beta282" type="win32"/>
+  <description>终末地集成工业辅助系统 BETA 2.8.2（作者：大卫在塔卫二养鳄鱼）</description>
   <dependency>
     <dependentAssembly>
       <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="amd64" publicKeyToken="6595b64144ccf1df" language="*"/>

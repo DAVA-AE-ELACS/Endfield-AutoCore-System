@@ -1,5 +1,5 @@
 /*
- * 终末地集成工业辅助系统 BETA 2.8.1 —— C++ 中间层（程序逻辑实现）
+ * 终末地集成工业辅助系统 BETA 2.8.2 —— C++ 中间层（程序逻辑实现）
  * 作者：大卫在塔卫二养鳄鱼
  * 该软件为开源项目
  *
@@ -23,7 +23,7 @@
 #include <memory>
 
 namespace Program {
-const wchar_t* const Version = L"BETA 2.8.1";
+const wchar_t* const Version = L"BETA 2.8.2";
 const wchar_t* const Author = L"大卫在塔卫二养鳄鱼";
 const wchar_t* const RepoOwner = L"Endfield AutoCore System (ELACS)";
 bool CliDryRun = false;
@@ -458,7 +458,7 @@ std::string UpperAsciiStr(const std::string& s)
 
 namespace Startup {
 static const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-static const wchar_t* kValueName = L"AutoPickupBeta281"; /* 与 1.0 / 2.0 的注册表值区分 */
+static const wchar_t* kValueName = L"AutoPickupBeta282"; /* 与 1.0 / 2.0 的注册表值区分 */
 
 bool IsEnabled()
 {
@@ -1122,6 +1122,46 @@ void AutoPickupController::WorkerLoop()
         }
         return ocrOk;
     };
+    /* 菜单 / 仓储 / 背包等全屏列表文字很长且含界面词，不能当作交互提示；
+     * 否则列表里的物品名称（如「仓储」「赤铜矿」「芽针」）会被误命中并在菜单里乱按 F。 */
+    auto isMenuLikeText = [](const std::wstring& norm) -> bool {
+        if (norm.size() > 32) return true;
+        static const wchar_t* const kMenuWords[] = {
+            L"仓储", L"仓库", L"背包", L"库存", L"排序", L"升序", L"降序",
+            L"批量操作", L"设备列表", L"持有", L"消耗品", L"统计"
+        };
+        for (const wchar_t* w : kMenuWords) {
+            if (norm.find(w) != std::wstring::npos) return true;
+        }
+        return false;
+    };
+    /* 按实际命中来源生成日志标签（物品配置 / 综合探索 / 自动采集 / 自动开启探索宝箱 / 附加关键词），
+     * 避免未勾选自动采集、开箱时仍误打印成「开启探索宝箱」。 */
+    auto describeHitSource = [&](const Config& c, const std::wstring& matchedKeyword) -> std::wstring {
+        const std::wstring k = normalizeText(matchedKeyword);
+        std::wstring label;
+        auto appendLabel = [&](const wchar_t* text) {
+            if (!label.empty()) label += L" / ";
+            label += text;
+        };
+        for (int i = 0; i < kItemCount; ++i) {
+            if (ItemMaskGet(c.itemMask.c_str(), i) && normalizeText(kItemInfos[i].name) == k) {
+                appendLabel(L"物品配置");
+                break;
+            }
+        }
+        const bool exploreOn[5] = {c.exploreGather, c.exploreOpen, c.exploreTouch, c.exploreView, c.exploreCollect};
+        for (int i = 0; i < 5; ++i) {
+            if (exploreOn[i] && normalizeText(kExploreActionNames[i]) == k) {
+                appendLabel(L"综合探索");
+                break;
+            }
+        }
+        if (c.autoCollect && k == normalizeText(L"采集")) appendLabel(L"自动采集");
+        if (c.autoChest && k == normalizeText(L"打开")) appendLabel(L"自动开启探索宝箱");
+        if (label.empty()) label = L"附加关键词";
+        return label;
+    };
     /* OCR 文字匹配：截取前台游戏画面（超过 1600×900 等比缩小），交给 Windows 内置中文 OCR，
      * 去掉空白后判断是否包含任意关键词。返回 1=命中，0=未命中，-1=捕获或 OCR 失败。 */
     auto detectPromptByText = [&](const Config& c, std::wstring& hitKeyword, std::wstring& rawText) -> int {
@@ -1162,6 +1202,7 @@ void AutoPickupController::WorkerLoop()
         visionUs_.store((int)us);
         if (!rok) return -1;
         std::wstring norm = normalizeText(rawText);
+        if (isMenuLikeText(norm)) return 0;
         for (const auto& k : keys) {
             if (norm.find(k) != std::wstring::npos) {
                 hitKeyword = k;
@@ -1209,6 +1250,9 @@ void AutoPickupController::WorkerLoop()
     /* OCR 命中关键词 → 快速单点拾取键 N 下（默认 10）。
      * 单点：每下只按住 30ms，间隔 22ms，不用长按；演练模式只计数不发键。
      * 返回 false 表示发送按键失败（已回滚计数并暂停），true 表示完成（含演练模式）。 */
+    std::wstring lastBurstKeyword;
+    std::chrono::steady_clock::time_point lastBurstTime = steadyNow();
+    int repeatBurstCount = 0;
     auto doPromptBurst = [&](const Config& c, const std::wstring& matchedKeyword, const std::wstring& rawText) -> bool {
         USHORT tapVk = (USHORT)Hotkeys::KeyVirtualKey(c.pickupKey);
         if (tapVk == 0) tapVk = Native::kVkF;
@@ -1216,13 +1260,13 @@ void AutoPickupController::WorkerLoop()
         int burst = c.pressCount;
         if (burst < 1) burst = 1;
         if (burst > 30) burst = 30;
-        const wchar_t* act = (c.autoCollect && c.autoChest) ? L"自动采集/开启宝箱" : (c.autoCollect ? L"自动采集" : L"开启探索宝箱");
+        std::wstring act = describeHitSource(c, matchedKeyword);
         std::wstring seen = shortText(rawText, 48);
         int n = rounds_.fetch_add(1) + 1;
         promptHits_.fetch_add(1);
         if (dryRun_.load()) {
             Logger::Info(Format(L"第 %d 次：OCR 命中关键词「%s」（画面文字：%s），演练模式未按 %s 单点 %d 下 [%s]", n,
-                                matchedKeyword.c_str(), seen.c_str(), tapName.c_str(), burst, act));
+                                matchedKeyword.c_str(), seen.c_str(), tapName.c_str(), burst, act.c_str()));
             return true;
         }
         bool failed = false;
@@ -1261,7 +1305,18 @@ void AutoPickupController::WorkerLoop()
             return true;
         }
         Logger::Info(Format(L"第 %d 次：OCR 命中关键词「%s」（画面文字：%s），已单点 %s %d 下 [%s]", n,
-                            matchedKeyword.c_str(), seen.c_str(), tapName.c_str(), burst, act));
+                            matchedKeyword.c_str(), seen.c_str(), tapName.c_str(), burst, act.c_str()));
+        auto now = steadyNow();
+        if (matchedKeyword == lastBurstKeyword && msBetween(now, lastBurstTime) <= 5000) {
+            repeatBurstCount++;
+        } else {
+            lastBurstKeyword = matchedKeyword;
+            repeatBurstCount = 1;
+        }
+        lastBurstTime = now;
+        if (repeatBurstCount == 3) {
+            Logger::Warn(L"同一提示已连续命中 3 次仍未消失：若游戏内没有反应，请确认游戏以管理员身份运行时本程序也以管理员身份运行，并把游戏设为无边框 / 窗口化模式；若位于仓储、背包等菜单请关闭菜单");
+        }
         return true;
     };
     auto reachMaxRounds = [&](int round, int limit) -> bool {
@@ -1613,7 +1668,7 @@ int RunSelfTest()
         c.pressCount = 7;
         c.devMode = true;
         c.dryRun = true;
-        std::wstring temp = Logger::Dir() + L"\\autopickup_beta281_selftest.ini";
+        std::wstring temp = Logger::Dir() + L"\\autopickup_beta282_selftest.ini";
         bool saved = SaveConfig(c, temp);
         Config d = LoadConfigExplicit(temp, false);
         bool rtOk = saved && d.holdMs == 1234 && d.intervalMs == 456 && d.pickupKey == "E" && d.hotkey == "F10" &&

@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-rem 终末地集成工业辅助系统 BETA 2.8.1 —— 一键构建脚本（Windows + MinGW-w64）
+rem 终末地集成工业辅助系统 BETA 2.8.2 —— 一键构建脚本（Windows + MinGW-w64）
 rem 作者：大卫在塔卫二养鳄鱼 · 该软件为开源项目
 rem 用法：在项目根目录打开 cmd / PowerShell，执行 build.cmd
 rem 依赖：MinGW-w64（w64devkit / MSYS2 mingw64 / llvm-mingw 任一），需要 gcc、g++、windres。
@@ -44,10 +44,10 @@ popd
 if not "%WR_ERR%"=="0" exit /b 1
 
 echo [4/5] 链接单文件 exe
-%CXX% -municode -mwindows -static -s -o AutoPickup-BETA2.8.1.exe build\main.o build\app.o build\ocr_winrt.o build\core_c.o build\ui.o build\items_data.o build\resource.o -lcomctl32 -lwinmm -lgdiplus -lshell32 -ladvapi32 -lole32 -luuid -lruntimeobject -luser32 -lgdi32
+%CXX% -municode -mwindows -static -s -o AutoPickup-BETA2.8.2.exe build\main.o build\app.o build\ocr_winrt.o build\core_c.o build\ui.o build\items_data.o build\resource.o -lcomctl32 -lwinmm -lgdiplus -lshell32 -ladvapi32 -lole32 -luuid -lruntimeobject -luser32 -lgdi32
 if errorlevel 1 exit /b 1
 
 echo.
-echo 构建完成：AutoPickup-BETA2.8.1.exe
-echo 自检命令：AutoPickup-BETA2.8.1.exe --selftest
+echo 构建完成：AutoPickup-BETA2.8.2.exe
+echo 自检命令：AutoPickup-BETA2.8.2.exe --selftest
 endlocal
