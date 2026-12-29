@@ -2,9 +2,13 @@
 
 **Endfield AutoCore System** — 面向《明日方舟：终末地》的轻量 Windows 桌面辅助工具
 
-> 作者：**大卫在塔卫二养鳄鱼** · 单文件 exe · Windows 10 / 11 x64
+> 作者：**大卫在塔卫二养鳄鱼** · 单文件 exe
 
 ELACS 是一个托盘常驻、全局快捷键开关的轻量桌面小工具：在游戏前台时循环长按拾取键，并通过 Windows 自带中文 OCR 识别画面交互文字，按需勾选物品或探索动作后自动完成交互；不读内存、不注入游戏、不切换窗口。
+
+## 兼容性
+
+Windows 10 / 11 的 64 位版本均可使用；正在开发 32 位版本和 ARM 版，以及 Mac 跟移动版。
 
 ## 功能特性
 
@@ -20,7 +24,7 @@ ELACS 是一个托盘常驻、全局快捷键开关的轻量桌面小工具：�
 
 ## 下载与运行
 
-最新测试版：**BETA 2.8.1**（Windows 10 / 11 x64）
+最新测试版：**BETA 2.8.1**
 
 1. 从 [Releases](https://github.com/DAVA-AE-ELACS/Endfield-AutoCore-System/releases) 下载 `ELACS-BETA-2.8.1.zip`（或独立 exe），解压到任意文件夹；
 2. 双击 `AutoPickup-BETA2.8.1.exe`，首次运行会在同目录生成 `AutoPickup.ini` 与 `logs\`；
